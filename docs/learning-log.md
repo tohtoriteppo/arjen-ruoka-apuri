@@ -170,3 +170,27 @@ Käyttäjä testasi sovelluksen omassa selaimessaan (`http://localhost:5173/`, b
 - **Avoimet puutteet (toteutetaan seuraavissa askeleissa):**
   - Toinen lukeva työkalu (`list_saved_meals`), agenttisilmukka silmukkarajoineen (`AC-9`, `AC-10`), Skill-lataaja (`AC-11`) ja oikea mallikutsu toteutetaan seuraavissa askeleissa (`agent-loop`, `delegation`).
   - Täysi `dotnet test` ilman `--no-restore`-valitsinta ajetaan käyttäjän omassa terminaalissa.
+
+---
+
+## 2026-12-17 — `F4`: Toimintasilmukka, rajat, muisti ja toinen lukeva työkalu (`agents / agent-loop`, `AC-9`, `AC-10`)
+
+### 1. TDD-kierros (`0 €` valemalli- ja offline-toteutus)
+- **RED:** Luotiin toinen lukeva työkalu [ListSavedMealsTool.cs](../backend/Agent/Tools/ListSavedMealsTool.cs), sopimukset [AgentModels.cs](../backend/Agent/AgentModels.cs), [IAgentLlmClient.cs](../backend/Agent/IAgentLlmClient.cs), [IMealAssistantAgent.cs](../backend/Agent/IMealAssistantAgent.cs), tyngät [MealAssistantAgent.cs](../backend/Agent/MealAssistantAgent.cs) ja [OfflineAgentLlmClient.cs](../backend/Agent/OfflineAgentLlmClient.cs), reitti [AgentEndpoints.cs](../backend/Endpoints/AgentEndpoints.cs) sekä 18 uutta xUnit-testiä ([ListSavedMealsToolTests.cs](../backend.Tests/ListSavedMealsToolTests.cs), [MealAssistantAgentTests.cs](../backend.Tests/MealAssistantAgentTests.cs), [AgentApiTests.cs](../backend.Tests/AgentApiTests.cs)) → `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` epäonnistui odotetusti (`39 passed, 18 failed`).
+- **GREEN:** Toteutettiin `ListSavedMealsTool` (`limit` `1–50`), `MealAssistantAgent` (erilliset rajat ja rakenteinen lokitus) sekä `OfflineAgentLlmClient` →
+  - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`)
+  - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **57/57 läpäisty** (18 uutta `agent-loop`- ja `list_saved_meals`-testiä + 39 aiempaa regressiotestiä).
+
+### 2. Varmistetut rajat ja `AC-9`–`AC-10`-tila
+- **`AC-9` (`läpäisty` valemallilla):**
+  - Onnistuva 2 kierroksen työkalusilmukka (`StopReason == "completed"`, `Mode == "mock"`).
+  - Jatkuvat työkalupyynnöt pysähtyvät mallikierrosrajaan (`MaxModelTurns = 4`, `StopReason == "max_model_turns"`).
+  - Useamman työkalupyynnön kierrokset (4 + 4 pyyntöä) pysähtyvät työkalusuoritusrajaan ennen 7. suoritusta (`MaxToolCalls = 6`, `StopReason == "max_tool_calls"`).
+  - Tyhjä mallivastaus pysähtyy siististi (`StopReason == "empty_response"`).
+  - Aikarajan umpeutuminen katkaisee odottavan mallikutsun eikä suorita yhtään uutta työkalua (`StopReason == "timeout"`).
+  - Keskusteluhistoria rajataan enintään 10 viimeisimpään vuoroon (20 viestiä).
+  - Rakenteinen loki kirjaa `RunId`, `Mode`, `Model`, `ModelTurns`, `ToolCalls`, `ToolsUsed`, `StopReason` ja `DurationMs` ilman käyttäjän viestiä tai salaisuuksia.
+- **`AC-10` (`osittain läpäisty` valemallilla ja offline-integraatiotestillä; oikea malliajo odottaa):**
+  - `Recipes`- ja `SavedMeals`-taulut säilyvät muuttumattomina ajon yli, ja `ReferencedRecipeIds` sisältää aidon SQLite-kannasta palautetun reseptin tunnisteen (`POST /api/agent/chat` + `MealAssistantAgentTests`).
+  - **Oikea kielimalliajo on odottamassa:** Käyttäjän `0 €` -päätöksen mukaisesti maksullista tai ulkoista kielimallirajapintaa ei ole kytketty eikä yhtään mallikutsua ole ajettu; valemallia (`mock`) ja sääntöpohjaista `OfflineAgentLlmClient`-reittiä (`offline`) ei esitetä todisteena oikean kielimallin valinnoista.
+  - Täysi `dotnet test` ilman `--no-restore`-valitsinta on vielä käyttäjän terminaalissa tarkistettava.

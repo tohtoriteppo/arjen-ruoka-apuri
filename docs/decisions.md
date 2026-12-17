@@ -29,3 +29,8 @@ Tämä tiedosto kirjaa keskeiset arkkitehtuuri- ja rajauspäätökset perustelui
 
 - **Päätös:** `SearchRecipesTool` validoi argumentit tiukalla skeemalla (`additionalProperties: false`, 1–20 ainesta à ≤ 60 merkkiä) ennen palvelukutsua, palauttaa odotetut syötevirheet mallille jäsenneltynä `{ ok: false, error }` -datana ja antaa odottamattomien järjestelmäpoikkeusten nousta kutsujalle.
 - **Perustelu:** Kielimalli voi korjata virheellisen työkalukutsun saadessaan selkeän rakenteisen virheilmoituksen, kun taas ohjelmointi- tai tietokantavirheiden peittäminen onnistumiseksi johtaisi hiljaisiin vikoihin ja vääriin tulkintoihin.
+
+## ADR-006: Historian rajaus, 2 hengen yhteinen kanta ja 0 € offline-/valemallilinjaus
+
+- **Päätös:** Keskusteluhistoria rajataan enintään 10 viimeisimpään vuoroon (20 viestiä) pyynnön/istunnon muistissa ilman chat-viestien tallennusta tietokantaan, pysyvä ateriatieto säilyy yhteisessä paikallisessa SQLite-kannassa (2 hengen kotitalouskäyttö ilman käyttäjätilejä), ja `IAgentLlmClient` pidetään tässä vaiheessa `0 €` -linjalla (`OfflineAgentLlmClient` ajossa + `FakeLlmClient` testeissä).
+- **Perustelu:** Erottaa lyhytaikaisen keskusteluhistorian sovelluksen pysyvistä tiedoista (`SavedMeals`), palvelee suoraan 2 hengen yhteistä arkea ilman keksittyä kirjautumista ja täyttää silmukan sekä rajojen testauksen ilman API-kuluja; oikea ilmainen tai maksullinen LLM-sovitin on kytkettävissä myöhemmin vaihtamalla vain `IAgentLlmClient`-toteutus.

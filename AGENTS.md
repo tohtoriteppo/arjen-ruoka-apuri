@@ -11,12 +11,12 @@ Tämä tiedosto sisältää projektin yhteiset työohjeet koodausagentille. Anti
 Projektin rakenne (`F1`–`F3` toteutettu testivetoisesti ja katselmoitu `v1`-tasolle):
 - `frontend/` — React + TypeScript + Vite (testit: Vitest + Testing Library; proxy `/api` → `http://localhost:5080`; komponentit `RecipeSearchSection`, `MealEditor`, `SavedMealsSection`)
 - `backend/` — ASP.NET Core Web API (.NET 10 LTS)
-  - `Endpoints/` — HTTP-reitit ja perusvalidointi (`HealthEndpoints.cs`, `RecipeEndpoints.cs`, `SavedMealEndpoints.cs`)
+  - `Endpoints/` — HTTP-reitit ja perusvalidointi (`HealthEndpoints.cs`, `RecipeEndpoints.cs`, `SavedMealEndpoints.cs`, `AgentEndpoints.cs`)
   - `Services/` — **HTTP-riippumaton palvelukerros** (ei riippuvuutta `HttpContext`iin tai HTTP-statuskoodeihin; kutsutaan myös myöhemmästä Moduuli 2:n AI-agentista; `IHealthService`, `IRecipeSearchService`, `ISavedMealService`)
-  - `Agent/Tools/` — AI-agentin työkalusopimus ja lukevat työkalukääreet (`IAgentTool.cs`, `SearchRecipesTool.cs`)
+  - `Agent/` — Moduuli 2:n agenttisilmukka ja `0 €` offline-sovitin (`MealAssistantAgent.cs`, `OfflineAgentLlmClient.cs`, `IAgentLlmClient.cs`, `AgentModels.cs`) ja lukevat työkalukääreet `Agent/Tools/` (`IAgentTool.cs`, `SearchRecipesTool.cs`, `ListSavedMealsTool.cs`)
   - `Data/` — Entity Framework Core + paikallinen SQLite-tietokanta (`AppDbContext.cs`, `DatabaseInitializer.cs`, `RecipeSeedData.cs`)
   - `Models/` — Tietomallit (`Recipe.cs`, `SavedMeal.cs`)
-- `backend.Tests/` — xUnit-testiprojekti (`HealthSmokeTests.cs`, `RecipeSearchServiceTests.cs`, `RecipesApiTests.cs`, `SavedMealServiceTests.cs`, `SavedMealsApiTests.cs`, `SearchRecipesToolTests.cs`)
+- `backend.Tests/` — xUnit-testiprojekti (`HealthSmokeTests.cs`, `RecipeSearchServiceTests.cs`, `RecipesApiTests.cs`, `SavedMealServiceTests.cs`, `SavedMealsApiTests.cs`, `SearchRecipesToolTests.cs`, `ListSavedMealsToolTests.cs`, `MealAssistantAgentTests.cs`, `AgentApiTests.cs`)
 
 ---
 
@@ -62,7 +62,7 @@ Voit käynnistää Skillin uudessa istunnossa mainitsemalla sen nimeltä (esim. 
 
 ### Agentin tarkistamat komennot
 - Backend-build: `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` *(0 virhettä, 0 varoitusta; `--no-restore` vältää sandboxissa `NuGet.Config`-lukuongelman)*
-- Backend-testit: `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` *(39/39 läpäisty)*
+- Backend-testit: `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` *(57/57 läpäisty)*
 - Backend-käynnistys (savutesti): `dotnet run --project backend/ArjenRuokaApuri.Api.csproj --no-build --urls http://localhost:5080` *(vastaa `GET /api/health`, `POST /api/recipes/search`, `GET /api/meals` → `200 OK`)*
 - Frontend-testit (kansiossa `frontend/`): `npm test` *(Vitest: 13/13 läpäisty)*
 - Frontend-build (kansiossa `frontend/`): `npm run build` *(`tsc -b && vite build` onnistui)*

@@ -1,3 +1,4 @@
+using ArjenRuokaApuri.Api.Agent;
 using ArjenRuokaApuri.Api.Agent.Tools;
 using ArjenRuokaApuri.Api.Data;
 using ArjenRuokaApuri.Api.Endpoints;
@@ -23,7 +24,12 @@ builder.Services.AddScoped<IHealthService, HealthService>();
 builder.Services.AddScoped<IRecipeSearchService, RecipeSearchService>();
 builder.Services.AddScoped<ISavedMealService, SavedMealService>();
 builder.Services.AddScoped<SearchRecipesTool>();
+builder.Services.AddScoped<ListSavedMealsTool>();
 builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<SearchRecipesTool>());
+builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<ListSavedMealsTool>());
+builder.Services.AddSingleton(new AgentLoopOptions());
+builder.Services.AddScoped<IAgentLlmClient, OfflineAgentLlmClient>();
+builder.Services.AddScoped<IMealAssistantAgent, MealAssistantAgent>();
 
 var app = builder.Build();
 
@@ -59,6 +65,7 @@ using (var scope = app.Services.CreateScope())
 app.MapHealthEndpoints();
 app.MapRecipeEndpoints();
 app.MapSavedMealEndpoints();
+app.MapAgentEndpoints();
 
 app.Run();
 

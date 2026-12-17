@@ -4,7 +4,7 @@
 
 **Arjen ruoka-apuri** auttaa kiireistä kotikokkia keksimään nopeasti edullisia arkiruokia kaapista jo löytyvistä raaka-aineista, jotta suunnitteluun kuluu vähemmän aikaa ja ruokahävikki pysyy pienenä.
 
-Tämä päämäärittely pohjautuu projektikuvaukseen [brief.md](file:///c:/Users/sotil/Documents/AIProjekti/docs/brief.md). Keskustelussa sovittiin, että erillistä klikattavaa prototyyppiä (`prototype/`) ei tehdä ennen päämäärittelyä, vaan siirrytään suoraan päämäärittelyyn ja tarkennetaan sitä tarvittaessa ominaisuuskohtaisten määrittelyjen yhteydessä.
+Tämä päämäärittely pohjautuu projektikuvaukseen [brief.md](./brief.md). Keskustelussa sovittiin, että erillistä klikattavaa prototyyppiä (`prototype/`) ei tehdä ennen päämäärittelyä, vaan siirrytään suoraan päämäärittelyyn ja tarkennetaan sitä tarvittaessa ominaisuuskohtaisten määrittelyjen yhteydessä.
 
 ---
 

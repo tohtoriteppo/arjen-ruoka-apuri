@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+backend/Data/*.db
+backend/Data/*.db-shm
+backend/Data/*.db-wal
+.vs/
+.env
+.env.local

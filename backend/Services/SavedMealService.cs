@@ -99,7 +99,7 @@ public class SavedMealService(AppDbContext dbContext) : ISavedMealService
         var exists = await dbContext.Recipes.AnyAsync(r => r.Id == sourceRecipeId.Value, ct);
         if (!exists)
         {
-            throw new ArgumentException("Valittua pohjareseptiä ei löytynyt.", nameof(sourceRecipeId));
+            throw new ArgumentException("Valittua pohjareseptiä ei löytynyt.");
         }
     }
 
@@ -109,7 +109,12 @@ public class SavedMealService(AppDbContext dbContext) : ISavedMealService
         var title = request.Title?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(title))
         {
-            throw new ArgumentException("Aterian nimi on pakollinen.", nameof(request));
+            throw new ArgumentException("Aterian nimi on pakollinen.");
+        }
+
+        if (title.Length > 120)
+        {
+            throw new ArgumentException("Aterian nimi saa olla enintään 120 merkkiä.");
         }
 
         var ingredients = (request.Ingredients ?? [])
@@ -119,15 +124,30 @@ public class SavedMealService(AppDbContext dbContext) : ISavedMealService
 
         if (ingredients.Count == 0)
         {
-            throw new ArgumentException("Lisää vähintään yksi raaka-aine.", nameof(request));
+            throw new ArgumentException("Lisää vähintään yksi raaka-aine.");
+        }
+
+        if (ingredients.Count > 50)
+        {
+            throw new ArgumentException("Ateria voi sisältää enintään 50 raaka-ainetta.");
+        }
+
+        if (ingredients.Any(i => i.Length > 120))
+        {
+            throw new ArgumentException("Yksittäinen raaka-aine saa olla enintään 120 merkkiä.");
         }
 
         if (request.Servings is < 1 or > 20)
         {
-            throw new ArgumentException("Annosmäärän tulee olla 1–20.", nameof(request));
+            throw new ArgumentException("Annosmäärän tulee olla 1–20.");
         }
 
         var notes = request.Notes?.Trim() ?? string.Empty;
+        if (notes.Length > 2000)
+        {
+            throw new ArgumentException("Muistiinpano saa olla enintään 2000 merkkiä.");
+        }
+
         return (title, ingredients, request.Servings, notes);
     }
 
@@ -141,7 +161,7 @@ public class SavedMealService(AppDbContext dbContext) : ISavedMealService
             ingredients,
             entity.Servings,
             entity.Notes,
-            entity.CreatedAt,
-            entity.UpdatedAt);
+            DateTime.SpecifyKind(entity.CreatedAt, DateTimeKind.Utc),
+            DateTime.SpecifyKind(entity.UpdatedAt, DateTimeKind.Utc));
     }
 }

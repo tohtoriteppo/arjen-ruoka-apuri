@@ -6,10 +6,10 @@ Tämä hakemisto kokoaa yhteen Arjen ruoka-apurin ensimmäisen version hyväksyt
 
 | Tunniste | Ominaisuus | Tila | Määrittely | AC-tunnisteet |
 | --- | --- | --- | --- | --- |
-| **F1** | Raaka-ainehaku ja reseptikortit | Toteutettu — odottaa katselmointia | [F1-ingredient-search/spec.md](./F1-ingredient-search/spec.md) | `AC-1`, `AC-2`, `AC-3` |
-| **F2** | Ateriaehdotuksen muokkaaminen | Toteutettu — odottaa katselmointia | [F2-meal-customization/spec.md](./F2-meal-customization/spec.md) | `AC-4` |
-| **F3** | Tallennettujen aterioiden hallinta | Toteutettu — odottaa katselmointia | [F3-saved-meals/spec.md](./F3-saved-meals/spec.md) | `AC-5`, `AC-6` |
-| **Runko** | Sovellusrunko, paikallinen ajo ja yleiset rajaukset | Toteutettu — odottaa katselmointia | [../spec.md](../spec.md) | `AC-7` |
+| **F1** | Raaka-ainehaku ja reseptikortit | Toteutettu ja katselmoitu (v1) | [F1-ingredient-search/spec.md](./F1-ingredient-search/spec.md) | `AC-1`, `AC-2`, `AC-3` |
+| **F2** | Ateriaehdotuksen muokkaaminen | Toteutettu ja katselmoitu (v1) | [F2-meal-customization/spec.md](./F2-meal-customization/spec.md) | `AC-4` |
+| **F3** | Tallennettujen aterioiden hallinta | Toteutettu ja katselmoitu (v1) | [F3-saved-meals/spec.md](./F3-saved-meals/spec.md) | `AC-5`, `AC-6` |
+| **Runko** | Sovellusrunko, paikallinen ajo ja yleiset rajaukset | Toteutettu ja katselmoitu (v1) | [../spec.md](../spec.md) | `AC-7` |
 
 ---
 

@@ -1,6 +1,6 @@
 # F2 — Ateriaehdotuksen muokkaaminen
 
-- **Tila:** Toteutettu — odottaa katselmointia
+- **Tila:** Toteutettu ja katselmoitu (v1)
 - **Liittyvät AC-tunnisteet:** `AC-4`
 
 ## 1. Tavoite

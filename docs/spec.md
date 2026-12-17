@@ -33,7 +33,7 @@ Tämä päämäärittely pohjautuu projektikuvaukseen [brief.md](./brief.md). Ke
 ## 3. Vaiheiden rajat
 
 ### Kuuluu ensimmäiseen versioon (v1)
-- Paikallinen reseptitietokanta, jossa on valmiina 10–15 edullista suomenkielistä arkireseptiä (seed-data).
+- Paikallinen reseptitietokanta, jossa on valmiina 12 suomenkielistä arkireseptiä (seed-data: 11 edullista ja 1 keskihintainen).
 - Raaka-ainehaku mielivaltaisella määrällä raaka-aineita (1 tai useampia).
 - Reseptitulosten näyttö kortteina: perustiedot, osumatarkkuus (esim. `3/4`) ja puuttuvat raaka-aineet.
 - Valitun ateriaehdotuksen muokkaus (nimi, aineslista, annosmäärä, muistiinpano/ohje).
@@ -77,39 +77,41 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
 ### `Recipe` (reseptipohja tietokannassa)
 - `Id`: yksilöllinen tunniste
 - `Title`: reseptin nimi (esim. *"Kermainen kanapasta"*)
-- `Ingredients`: lista reseptin perusraaka-aineista (esim. nimi ja määrä/yksikkö tekstimuodossa)
+- `Ingredients`: lista reseptin perusraaka-aineista `RecipeIngredient`-riveinä (`Name` ja `Amount`, esim. `"kanasuikaleet"`, `"300 g"`)
 - `Instructions`: lyhyt valmistusohje
 - `PrepMinutes`: arvioitu valmistusaika minuutteina
 - `DefaultServings`: oletusannosmäärä
-- `PriceTier`: arvioitu hintataso (esim. `Edullinen`, `Keskihintainen`)
+- `PriceTier`: arvioitu hintataso (`Edullinen` tai `Keskihintainen`)
 
 ### `RecipeMatchResult` (hakutuloskortin tietorakenne)
-- `Recipe`: reseptin perustiedot (`Id`, `Title`, `PrepMinutes`, `DefaultServings`, `PriceTier`, `Ingredients`, `Instructions`)
+- `RecipeId`, `Title`, `PrepMinutes`, `DefaultServings`, `PriceTier`, `Instructions`: reseptin perustiedot litteänä DTO-rakenteena ([IRecipeSearchService.cs](../backend/Services/IRecipeSearchService.cs))
 - `MatchedCount`: kuinka moni reseptin raaka-aineista löytyi käyttäjän syötteestä
 - `TotalIngredientCount`: reseptin raaka-aineiden kokonaismäärä (näytetään muodossa `MatchedCount/TotalIngredientCount`, esim. `3/4`)
-- `MatchedIngredients`: käyttäjän syötteeseen osuneet reseptin raaka-aineet
-- `MissingIngredients`: reseptistä puuttuvat raaka-aineet
+- `MatchedIngredients`: käyttäjän syötteeseen osuneet reseptin raaka-aineiden nimet tekstimuodossa
+- `MissingIngredients`: reseptistä puuttuvat raaka-aineiden nimet tekstimuodossa *(ainesmäärien `Amount` tuonti korttiin ja muokkaimeen jätettiin myöhempään vaiheeseen)*
 
 ### `SavedMeal` (käyttäjän tallentama muokattu ateria)
 - `Id`: yksilöllinen tunniste
 - `SourceRecipeId`: valinnainen viite alkuperäiseen `Recipe`-tietueeseen (säilyttää yhteyden pohjareseptiin muuttamatta sitä)
 - `Title`: käyttäjän muokkaama aterian nimi
-- `Ingredients`: käyttäjän muokkaama aineslista
-- `Servings`: käyttäjän valitsema annosmäärä
+- `Ingredients`: tallennetaan tietokantaan `IngredientsJson`-kenttänä ja välitetään API-DTO:ssa merkkijonolistana (`IReadOnlyList<string>`)
+- `Servings`: käyttäjän valitsema annosmäärä (`1–20`)
 - `Notes`: käyttäjän oma muistiinpano / valmistusohje
-- `CreatedAt` / `UpdatedAt`: aikaleimat
+- `CreatedAt` / `UpdatedAt`: UTC-aikaleimat (`DateTimeKind.Utc`)
 
 ---
 
-## 6. Alustava tekninen rakenne
+## 6. Tekninen rakenne (toteutettu v1)
 
 - **`frontend/` — React + TypeScript + Vite**
   - Komponentti- ja yksikkötestit: **Vitest** (+ Testing Library).
-  - Keskustelee backendin REST API:n kanssa paikallisesti (kehitysaikainen proxy Vite-konfiguraatiossa).
+  - Keskustelee backendin REST API:n kanssa paikallisesti (kehitysaikainen `/api`-proxy `http://localhost:5080`-osoitteeseen Vite-konfiguraatiossa).
 - **`backend/` — ASP.NET Core Web API (.NET 10 LTS)**
-  - **`Endpoints/` (tai `Api/`):** HTTP-reitit ja syötteiden perusvalidointi.
-  - **`Services/`:** HTTP-riippumaton palvelukerros (hakulogiikka, muokkaus- ja tallennuspalvelut). Tämä erottelu tekee saman logiikan kutsumisen helpoksi myös Moduulin 2 AI-agentille.
-  - **`Data/`:** **Entity Framework Core + SQLite** sekä reseptipohjien alustusdata (seed).
+  - **`Program.cs`:** Palvelurekisteröinti, `ContentRootPath`:iin sidottu SQLite-polun ratkaisu (`ResolveSqliteConnectionString`) ja yleinen poikkeuskäsittelijä (`UseExceptionHandler`, joka palauttaa siistit JSON-virheet ilman pinojälkiä).
+  - **`Endpoints/`:** HTTP-reitit ja syötteiden perusvalidointi (`HealthEndpoints.cs`, `RecipeEndpoints.cs`, `SavedMealEndpoints.cs`).
+  - **`Services/`:** HTTP-riippumaton palvelukerros (`IHealthService`, `IRecipeSearchService`, `ISavedMealService`). Tämä erottelu tekee saman logiikan kutsumisen helpoksi myös Moduulin 2 AI-agentille.
+  - **`Models/`:** Tietomallit (`Recipe.cs`, `SavedMeal.cs`).
+  - **`Data/`:** **Entity Framework Core + SQLite** (`AppDbContext.cs`, `DatabaseInitializer.cs`) sekä 12 reseptipohjan alustusdata (`RecipeSeedData.cs`).
 - **`backend.Tests/` — xUnit-testiprojekti**
   - Palvelukerroksen yksikkötestit sekä SQLite-testitietokantaa käyttävät integraatiotestit.
 - **Tuleva Azure-polku:**
@@ -117,16 +119,19 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
 
 ---
 
-## 7. Epävarmat oletukset ja tarkentuvat kohdat
+## 7. v1-toteutusratkaisut ja tietoiset rajaukset
 
-- **Raaka-aineiden osumasääntö (v1):** Käytetään kirjainkoosta riippumatonta osittaisosumaa (esim. syöte `"kana"` osuu ainekseen `"kanasuikaleet"`). Suomen kielen taivutusmuodot (esim. `"perunaa"` vs. `"peruna"`) ja synonyymit jäävät pääosin rajauksen ulkopuolelle v1:ssä (tarkemmin [F1-ingredient-search/spec.md](./features/F1-ingredient-search/spec.md)).
+- **Raaka-aineiden osumasääntö (v1):** Toteutettu kirjainkoosta riippumattomana `Contains`-osittaisosumana (esim. syöte `"kana"` osuu ainekseen `"kanasuikaleet"`). Tunnettu sivuilmiö on, että `"kana"` osuu myös sanoihin `"kananmuna"` ja `"porkkana"`. Suomen kielen taivutusmuodot (esim. `"perunaa"` vs. `"peruna"`) ja synonyymit jätettiin tietoisesti v1:n ulkopuolelle myöhempään vaiheeseen (tarkemmin [F1-ingredient-search/spec.md](./features/F1-ingredient-search/spec.md)).
 - **Tasatilanteiden järjestys:** Jos kahdella reseptillä on sama määrä osumia, järjestys ratkaistaan pienimmän puuttuvien ainesten määrän, hinnan (`Edullinen` ensin), valmistusajan ja nimen perusteella.
-- **Kortin esitystapa:** Kortissa korostetaan selkeästi puuttuvat raaka-aineet ja osumasuhde (`MatchedCount/TotalIngredientCount`) sekä näytetään osuneet ainekset ja perustiedot ([F1-ingredient-search/spec.md](./features/F1-ingredient-search/spec.md)).
-- **Seed-reseptit:** Alkuperäisaineisto (10–15 edullista suomenkielistä arkireseptiä) laaditaan niin, että `brief.md`:n testitapaukset (kolme esimerkkisyötettä) tuottavat mielekkäitä ja testattavia osumia.
+- **Kortin esitystapa ja muokkaimen esitäyttö:** Hakutuloskortti korostaa puuttuvat raaka-aineet ja osumasuhteen (`MatchedCount/TotalIngredientCount`) sekä näyttää osuneet ainekset nimitasolla ([F1-ingredient-search/spec.md](./features/F1-ingredient-search/spec.md)). Ainesmäärien (`Amount`) tuonti korttiin ja muokkaimeen jätettiin myöhempään vaiheeseen.
+- **Seed-reseptit:** Alkuperäisaineistoksi laadittiin 12 suomenkielistä arkireseptiä (11 edullista, 1 keskihintainen), ja kaikki kolme esimerkkisyötettä on testattu sekä automatisoidusti että selaimessa.
 
 ---
 
 ## 8. Tila ja seuraava vaihe
 
-- **Tehty:** Projektiohjeet ([AGENTS.md](../AGENTS.md)), kolme Skilliä (`.agents/skills/`), ominaisuudet `F1`–`F3` on toteutettu testivetoisesti (xUnit 21/21, Vitest 8/8), ja tulokset on kirjattu tiedostoon [learning-log.md](./learning-log.md).
-- **Seuraavaksi:** Ominaisuuskohtainen ja koko sovelluksen katselmointi (`review-and-audit`) sekä käyttäjän selainkokeilu. Myöhempiä LLM-/RAG-vaiheita ei ole toteutettu.
+- **Tehty:** Projektiohjeet ([AGENTS.md](../AGENTS.md)), kolme Skilliä (`.agents/skills/`), ominaisuudet `F1`–`F3` on toteutettu testivetoisesti, katselmoitu (`review-and-audit`) ja korjattu v1-tasolle:
+  - Agentin tarkistukset: xUnit `25/25`, Vitest `13/13`, `tsc -b && vite build` ja `dotnet build --no-restore` onnistuivat.
+  - Käyttäjän vahvistukset: täydet backend-testit ajettu omassa terminaalissa läpi ja korjatun päivitysajan näkyminen vahvistettu selaimessa päivitetyissä korteissa.
+  - Kaikki AC- ja katselmointitulokset sekä hyväksytyn v1:n rajat on kirjattu tiedostoon [learning-log.md](./learning-log.md) ja linkitetty hakemistoon [features/README.md](./features/README.md).
+- **Seuraavaksi:** Kurssin **Moduuli 2 (AI-agentti)** olemassa olevan `Services/`-palvelukerroksen päälle. Myöhempiä LLM-/RAG-vaiheita ei ole toteutettu v1:ssä.

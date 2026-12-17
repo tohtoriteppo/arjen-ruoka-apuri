@@ -1,5 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SaveMealInput } from '../api/mealsApi';
+
+interface IngredientRow {
+  id: number;
+  value: string;
+}
 
 export interface MealDraft {
   id?: number;
@@ -25,10 +30,17 @@ export function MealEditor({
   onSave,
   onCancel,
 }: MealEditorProps) {
+  const nextRowIdRef = useRef(1);
+
+  function toIngredientRows(items: string[]): IngredientRow[] {
+    const source = items.length > 0 ? items : [''];
+    return source.map((value) => ({ id: nextRowIdRef.current++, value }));
+  }
+
   const [title, setTitle] = useState(draft.title);
   const [servings, setServings] = useState(String(draft.servings));
-  const [ingredients, setIngredients] = useState<string[]>(
-    draft.ingredients.length > 0 ? draft.ingredients : [''],
+  const [ingredients, setIngredients] = useState<IngredientRow[]>(() =>
+    toIngredientRows(draft.ingredients),
   );
   const [notes, setNotes] = useState(draft.notes);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -36,27 +48,27 @@ export function MealEditor({
   useEffect(() => {
     setTitle(draft.title);
     setServings(String(draft.servings));
-    setIngredients(draft.ingredients.length > 0 ? draft.ingredients : ['']);
+    setIngredients(toIngredientRows(draft.ingredients));
     setNotes(draft.notes);
     setValidationError(null);
   }, [draft]);
 
-  function handleIngredientChange(index: number, value: string) {
-    setIngredients((prev) => prev.map((item, i) => (i === index ? value : item)));
+  function handleIngredientChange(id: number, value: string) {
+    setIngredients((prev) => prev.map((item) => (item.id === id ? { ...item, value } : item)));
   }
 
   function handleAddIngredient() {
-    setIngredients((prev) => [...prev, '']);
+    setIngredients((prev) => [...prev, { id: nextRowIdRef.current++, value: '' }]);
   }
 
-  function handleRemoveIngredient(index: number) {
-    setIngredients((prev) => prev.filter((_, i) => i !== index));
+  function handleRemoveIngredient(id: number) {
+    setIngredients((prev) => prev.filter((item) => item.id !== id));
   }
 
   function handleResetToOriginal() {
     setTitle(draft.title);
     setServings(String(draft.servings));
-    setIngredients(draft.ingredients.length > 0 ? draft.ingredients : ['']);
+    setIngredients(toIngredientRows(draft.ingredients));
     setNotes(draft.notes);
     setValidationError(null);
   }
@@ -70,7 +82,7 @@ export function MealEditor({
       return;
     }
 
-    const cleanedIngredients = ingredients.map((item) => item.trim()).filter(Boolean);
+    const cleanedIngredients = ingredients.map((item) => item.value.trim()).filter(Boolean);
     if (cleanedIngredients.length === 0) {
       setValidationError('Lisää vähintään yksi raaka-aine.');
       return;
@@ -128,18 +140,18 @@ export function MealEditor({
           <span className="field-label">Ainekset</span>
           <div className="ingredient-rows">
             {ingredients.map((item, index) => (
-              <div key={index} className="ingredient-row">
+              <div key={item.id} className="ingredient-row">
                 <input
                   type="text"
                   aria-label={`Aines ${index + 1}`}
-                  value={item}
-                  onChange={(e) => handleIngredientChange(index, e.target.value)}
+                  value={item.value}
+                  onChange={(e) => handleIngredientChange(item.id, e.target.value)}
                   placeholder="esim. kanasuikaleet"
                 />
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  onClick={() => handleRemoveIngredient(index)}
+                  onClick={() => handleRemoveIngredient(item.id)}
                   disabled={ingredients.length <= 1}
                 >
                   Poista aines

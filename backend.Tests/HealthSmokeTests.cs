@@ -30,7 +30,7 @@ public class HealthSmokeTests
 
         Assert.Equal("ok", result.Status);
         Assert.True(result.DatabaseConnected);
-        Assert.Equal("scaffold", result.Stage);
+        Assert.Equal("v1", result.Stage);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class HealthSmokeTests
             Assert.NotNull(payload);
             Assert.Equal("ok", payload.Status);
             Assert.True(payload.DatabaseConnected);
-            Assert.Equal("scaffold", payload.Stage);
+            Assert.Equal("v1", payload.Stage);
         }
         finally
         {

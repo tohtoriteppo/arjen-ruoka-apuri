@@ -67,4 +67,33 @@ describe('RecipeSearchSection', () => {
 
     expect(await screen.findByText(/ei osumia/i)).toBeInTheDocument();
   });
+
+  it('AC-2: shows all-ingredients-found text when missingIngredients is empty', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(recipesApi, 'searchRecipes').mockResolvedValue([
+      {
+        recipeId: 3,
+        title: 'Tomaattinen linssikeitto',
+        prepMinutes: 25,
+        defaultServings: 4,
+        priceTier: 'Edullinen',
+        instructions: 'Kuullota ja keitä.',
+        matchedCount: 2,
+        totalIngredientCount: 2,
+        matchedIngredients: ['punainen linssi', 'tomaattimurska'],
+        missingIngredients: [],
+      },
+    ]);
+
+    render(<RecipeSearchSection onSelectRecipe={vi.fn()} />);
+
+    await user.type(
+      screen.getByRole('textbox', { name: /raaka-aineet/i }),
+      'punainen linssi, tomaattimurska',
+    );
+    await user.click(screen.getByRole('button', { name: /hae reseptejä/i }));
+
+    expect(await screen.findByText(/kaikki tarvittavat ainekset löytyvät!/i)).toBeInTheDocument();
+    expect(screen.queryByText(/puuttuvat:/i)).not.toBeInTheDocument();
+  });
 });

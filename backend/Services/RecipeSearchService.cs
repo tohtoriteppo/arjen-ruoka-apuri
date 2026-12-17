@@ -15,7 +15,7 @@ public class RecipeSearchService(AppDbContext dbContext) : IRecipeSearchService
         var cleanedTerms = CleanIngredients(ingredients);
         if (cleanedTerms.Count == 0)
         {
-            throw new ArgumentException("Anna vähintään yksi raaka-aine.", nameof(ingredients));
+            throw new ArgumentException("Anna vähintään yksi raaka-aine.");
         }
 
         var recipes = await dbContext.Recipes

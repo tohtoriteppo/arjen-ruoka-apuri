@@ -74,3 +74,59 @@ Käyttäjä testasi sovelluksen omassa selaimessaan (`http://localhost:5173/`, b
 5. Tallennettu ateria säilyi selainpäivityksen (`F5`) ja backendin uudelleenkäynnistyksen yli (`AC-5`).
 6. Tallennetun aterian muokkaus ja poisto toimivat pysyvästi sivupäivityksen yli (`AC-6`).
 7. Kapea näyttö toimi siististi eikä käyttöliittymässä ollut kiellettyjä ravitsemus- tai allergialupauksia (`AC-7`).
+
+---
+
+## 2026-12-17 — Katselmointivaihe ja v1-korjaukset (`greenfield / review`)
+
+### 1. Ominaisuuskohtainen katselmointi (`review-and-audit`)
+
+| AC | Ominaisuus | Toteutuskohta | Todellinen havainto (agentin testit / käyttäjän selain) | Tila |
+| --- | --- | --- | --- | --- |
+| **AC-1** | `F1` | [RecipeSearchService.cs](../backend/Services/RecipeSearchService.cs), [RecipeEndpoints.cs](../backend/Endpoints/RecipeEndpoints.cs), [RecipeSeedData.cs](../backend/Data/RecipeSeedData.cs), [recipesApi.ts](../frontend/src/api/recipesApi.ts) | **Agentti:** `RecipeSearchServiceTests` (6/6), `RecipesApiTests` (kolmen esimerkkisyötteen `Theory`-testit seed-kannalla + `PostSearch_WithThreeExampleIngredients_ReturnsSeededMatchesTopFirst`), `recipesApi.test.ts` (2/2). **Käyttäjän selain:** 1 aines, 3 ainesta (`kana, pasta, kerma`) ja kaksisanainen aines toimivat. | `läpäisty` |
+| **AC-2** | `F1` | [RecipeSearchService.cs](../backend/Services/RecipeSearchService.cs), [RecipeSearchSection.tsx](../frontend/src/components/RecipeSearchSection.tsx) | **Agentti:** `RecipeSearchServiceTests` (`MatchedCount`/`TotalIngredientCount`/`MissingIngredients`), `RecipeSearchSection.test.tsx` (`3/4` ja `Puuttuvat: sipuli` sekä täyden osuman *"Kaikki tarvittavat ainekset löytyvät!"*). **Käyttäjän selain:** osumasuhde ja puuttuvat näkyivät kortissa. | `läpäisty` |
+| **AC-3** | `F1` | [RecipeSearchSection.tsx](../frontend/src/components/RecipeSearchSection.tsx), [RecipeEndpoints.cs](../backend/Endpoints/RecipeEndpoints.cs) | **Agentti:** `RecipeSearchServiceTests`, `RecipesApiTests` (`400 BadRequest` ilman `Parameter`-vuotoa & tyhjä `results`), `RecipeSearchSection.test.tsx` (tyhjä syöte ei kutsu API:a; osumaton näyttää *"Ei osumia"*). **Käyttäjän selain:** tyhjä syöte ja osumaton haku toimivat. | `läpäisty` |
+| **AC-4** | `F2` | [MealEditor.tsx](../frontend/src/components/MealEditor.tsx), [App.tsx](../frontend/src/App.tsx), [SavedMealService.cs](../backend/Services/SavedMealService.cs) | **Agentti:** `SavedMealServiceTests` (pohjaresepti pysyy muuttumattomana), `MealEditor.test.tsx` (3/3: ainesten lisäys/poisto, validointi, *Palauta*/*Peruuta*), `App.test.tsx`. **Käyttäjän selain:** muokkaus ja tallennus jätti alkuperäisen reseptipohjan ennalleen. | `läpäisty` |
+| **AC-5** | `F3` | [SavedMealService.cs](../backend/Services/SavedMealService.cs), [SavedMealEndpoints.cs](../backend/Endpoints/SavedMealEndpoints.cs), [SavedMealsSection.tsx](../frontend/src/components/SavedMealsSection.tsx) | **Agentti:** `SavedMealServiceTests` (uusi `DbContext` + `DateTimeKind.Utc`), `SavedMealsApiTests` (kaksi `WebApplicationFactory`-instanssia + `updatedAt` `Z`-päätteellä), `SavedMealsSection.test.tsx` (`Päivitetty:` + `<time>`). **Käyttäjän selain:** tallennus säilyi `F5`:n ja backendin uudelleenkäynnistyksen yli ja päivitysaika näkyi päivitetyissä korteissa. | `läpäisty` |
+| **AC-6** | `F3` | [SavedMealService.cs](../backend/Services/SavedMealService.cs), [SavedMealEndpoints.cs](../backend/Endpoints/SavedMealEndpoints.cs), [App.tsx](../frontend/src/App.tsx) | **Agentti:** `SavedMealServiceTests`, `SavedMealsApiTests` (`PUT`, `DELETE`, `404`, `400`), `App.test.tsx` (`AC-6`). **Käyttäjän selain:** muokkaus ja poisto säilyivät sivupäivityksen yli. | `läpäisty` |
+| **AC-7** | Runko | [Program.cs](../backend/Program.cs), [HealthService.cs](../backend/Services/HealthService.cs), [App.tsx](../frontend/src/App.tsx) | **Agentti:** `HealthSmokeTests` (2/2, `stage: "v1"`), `App.test.tsx` (kieltosanatarkistus), `npm run build` onnistui. **Käyttäjän selain:** käynnistyi paikallisesti ilman pilvi-/LLM-avaimia, kapea näyttö siisti, ei ravitsemus- tai allergialupauksia. | `läpäisty` |
+
+---
+
+### 2. Laatutarkistukset
+
+- **Arkkitehtuuri:** `Endpoints/`, HTTP-riippumaton `Services/` (`IHealthService`, `IRecipeSearchService`, `ISavedMealService`) ja `Data/` (`AppDbContext` + EF Core SQLite) ovat selkeästi erillään. `HealthService` palauttaa nyt `stage: "v1"`.
+- **Tietoturva:** Ei kovakoodattuja salaisuuksia tai henkilötietoja; EF Core parametrisoi kyselyt ja `.gitignore` sulkee `backend/Data/*.db*` pois versionhallinnasta. Poistettiin `(Parameter '...')` -vuoto `ArgumentException`-virheistä, lisättiin kenttien maksimipituus- ja määrärajat (`Title` ≤ 120, ainekset ≤ 50 × 120, `Notes` ≤ 2000) sekä yleinen poikkeuskäsittelijä [Program.cs](../backend/Program.cs):ään (`400` rikkinäiselle JSON:ille, `500` ilman pinojälkeä). Käyttäjätilit ja käyttöoikeuseristys ovat v1:n rajauksen ulkopuolella (toteutetaan pilvi-/kirjautumisvaiheessa).
+- **Tietojenkäsittely ja pysyvyys:** `SavedMeal`-tiedot säilyvät SQLitessä, `SourceRecipeId` ei muuta pohjareseptiä, `404`/`400` palautetaan siististi. [Program.cs](../backend/Program.cs) ratkaisee nyt suhteellisen SQLite-polun suoraan `ContentRootPath`:iin `UseSqlite`-kutsua varten, ja [SavedMealService.cs](../backend/Services/SavedMealService.cs) merkitsee `CreatedAt`/`UpdatedAt`-aikaleimat `DateTimeKind.Utc`:ksi.
+- **UI/UX ja rajaukset:** Tallennetun aterian kortissa ([SavedMealsSection.tsx](../frontend/src/components/SavedMealsSection.tsx)) näkyy nyt `Päivitetty:`-aika, `MealEditor` käyttää vakaita rivi-ID:itä ja `.ingredient-row` taipuu alle `600px` näytöllä ([index.css](../frontend/src/index.css)). Ei ostoslistoja, kauppahintoja, ravitsemusneuvontaa tai allergialupauksia.
+
+---
+
+### 3. Katselmoinnin TDD-korjaukset ja lopulliset tarkistusajot
+
+1. **Backend RED → GREEN:**
+   - **RED:** Laajennettiin [HealthSmokeTests.cs](../backend.Tests/HealthSmokeTests.cs), [RecipesApiTests.cs](../backend.Tests/RecipesApiTests.cs), [SavedMealServiceTests.cs](../backend.Tests/SavedMealServiceTests.cs) ja [SavedMealsApiTests.cs](../backend.Tests/SavedMealsApiTests.cs) → `12 passed, 13 failed` (`"scaffold"` vs `"v1"`, `DateTimeKind.Unspecified`, `(Parameter '...')`, puuttuvat maksimipituustarkistukset ja rikkinäisen JSON:in virhevastaus).
+   - **GREEN:** Päivitettiin [HealthService.cs](../backend/Services/HealthService.cs), [RecipeSearchService.cs](../backend/Services/RecipeSearchService.cs), [SavedMealService.cs](../backend/Services/SavedMealService.cs) ja [Program.cs](../backend/Program.cs) → `25/25 läpäisty`.
+2. **Frontend RED → GREEN:**
+   - **RED:** Luotiin [SavedMealsSection.test.tsx](../frontend/src/components/SavedMealsSection.test.tsx) ja [MealEditor.test.tsx](../frontend/src/components/MealEditor.test.tsx) sekä laajennettiin [RecipeSearchSection.test.tsx](../frontend/src/components/RecipeSearchSection.test.tsx) → `12 passed, 1 failed` (`SavedMealsSection` ei vielä näyttänyt `Päivitetty:`-aikaleimaa).
+   - **GREEN:** Päivitettiin [SavedMealsSection.tsx](../frontend/src/components/SavedMealsSection.tsx), [MealEditor.tsx](../frontend/src/components/MealEditor.tsx) ja [index.css](../frontend/src/index.css) → `13/13 läpäisty`.
+3. **Lopulliset tarkistusajot korjausten jälkeen (agentti):**
+   - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`)
+   - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **25/25 läpäisty**
+   - `npm --prefix frontend test` → **13/13 läpäisty** (5 testitiedostoa)
+   - `npm --prefix frontend run build` → Onnistui (`tsc -b && vite build`)
+4. **Käyttäjän vahvistukset korjausten jälkeen (2026-12-17):**
+   - Täydet backend-testit ajettu käyttäjän omassa terminaalissa (`dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj`) → kaikki läpäisty.
+   - Selaimessa vahvistettu, että päivitysaika näkyy tallennetun aterian korteissa, joita on päivitetty.
+
+---
+
+### 4. Hyväksytyn v1:n rajat, tarkistamatta jääneet asiat ja seuraava laajennus
+
+- **Hyväksytyn v1:n rajat:** Paikallinen 12 reseptin SQLite-haku (`F1`), aterialuonnoksen muokkaus pohjareseptiä muuttamatta (`F2`), muokattujen aterioiden SQLite-CRUD (`F3`) ja paikallinen ajo ilman kirjautumista, ostoslistoja, kauppahintoja, ravitsemusneuvontaa, allergialupauksia tai LLM-/RAG-kutsuja.
+- **Tarkistamatta jääneet asiat (ero agentin testien ja käyttäjän selaimen välillä):**
+  - Virhetilojen manuaalinen kokeilu oikeaa backendiä vasten (esim. backend sammutettuna haun/tallennuksen aikana ja muokkauslomakkeen validointivirheet selaimessa) sekä `.ingredient-row`-mobiilirivityksen visuaalinen varmistus kapealla näytöllä.
+  - Myöhempään vaiheeseen jätetyt parannukset: ainesmäärien (`Amount`) tuonti `MealEditor`-esitäyttöön ja `Contains`-haun suomen kielen taivutus-/synonyymituki.
+- **Ehdotus seuraavaksi laajennukseksi (Moduuli 2 / 3):**
+  - **Moduuli 2 — Keskusteleva arkiruoka-agentti:** Rakennetaan olemassa olevan HTTP-riippumattoman palvelukerroksen ([IRecipeSearchService](../backend/Services/IRecipeSearchService.cs) ja [ISavedMealService](../backend/Services/ISavedMealService.cs)) päälle työkaluja käyttävä AI-agentti, jolle kotikokki voi kertoa vapaamuotoisesti jääkaapin sisällön, aikarajan tai korvaustoiveen (*"mitä tekisin kanasta ja riisistä 20 minuutissa, jos kerma puuttuu?"*). Agentti hakee pohjareseptit tietokannasta, ehdottaa muunnoksia ja voi käyttäjän vahvistuksella tallentaa ehdotuksen `SavedMeals`-tauluun.
+  - **Myöhemmin (Moduuli 3 — RAG):** Kytketään rinnalle omasta aineistosta (esim. raaka-aineiden säilyvyys-, hävikki- ja budjettivinkkioppaasta) lähdeviittein vastaava RAG-haku ilman ravitsemus- tai allergialupauksia.

@@ -1,6 +1,7 @@
 using ArjenRuokaApuri.Api.Data;
 using ArjenRuokaApuri.Api.Endpoints;
 using ArjenRuokaApuri.Api.Services;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,11 +11,11 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
     var env = sp.GetRequiredService<IHostEnvironment>();
-    var connectionString = configuration.GetConnectionString("DefaultConnection")
+    var rawConnectionString = configuration.GetConnectionString("DefaultConnection")
         ?? "Data Source=Data/ruokaapuri.db";
 
-    EnsureSqliteDirectoryExists(connectionString, env.ContentRootPath);
-    options.UseSqlite(connectionString);
+    var resolvedConnectionString = ResolveSqliteConnectionString(rawConnectionString, env.ContentRootPath);
+    options.UseSqlite(resolvedConnectionString);
 });
 
 builder.Services.AddScoped<IHealthService, HealthService>();
@@ -22,6 +23,29 @@ builder.Services.AddScoped<IRecipeSearchService, RecipeSearchService>();
 builder.Services.AddScoped<ISavedMealService, SavedMealService>();
 
 var app = builder.Build();
+
+app.UseExceptionHandler(exceptionApp =>
+{
+    exceptionApp.Run(async context =>
+    {
+        var feature = context.Features.Get<IExceptionHandlerFeature>();
+        if (feature?.Error is BadHttpRequestException)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "Virheellinen pyyntö. Tarkista lähetetyt tiedot."
+            });
+            return;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "Palvelussa tapahtui odottamaton virhe."
+        });
+    });
+});
 
 using (var scope = app.Services.CreateScope())
 {
@@ -35,12 +59,12 @@ app.MapSavedMealEndpoints();
 
 app.Run();
 
-static void EnsureSqliteDirectoryExists(string connectionString, string contentRootPath)
+static string ResolveSqliteConnectionString(string connectionString, string contentRootPath)
 {
     var csb = new SqliteConnectionStringBuilder(connectionString);
     if (string.IsNullOrWhiteSpace(csb.DataSource) || csb.DataSource == ":memory:")
     {
-        return;
+        return connectionString;
     }
 
     var dbPath = Path.IsPathRooted(csb.DataSource)
@@ -52,6 +76,9 @@ static void EnsureSqliteDirectoryExists(string connectionString, string contentR
     {
         Directory.CreateDirectory(directory);
     }
+
+    csb.DataSource = dbPath;
+    return csb.ToString();
 }
 
 public partial class Program;

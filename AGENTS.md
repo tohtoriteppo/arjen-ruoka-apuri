@@ -8,7 +8,7 @@ Tämä tiedosto sisältää projektin yhteiset työohjeet koodausagentille. Anti
 
 **Arjen ruoka-apuri** auttaa kiireistä kotikokkia keksimään edullisia arkiruokia kaapista löytyvistä raaka-aineista, muokkaamaan ehdotuksia ja tallentamaan omat ateriansa paikalliseen tietokantaan.
 
-Projektin rakenne (`F1`–`F3` toteutettu testivetoisesti; odottaa katselmointia ja selainkokeilua):
+Projektin rakenne (`F1`–`F3` toteutettu testivetoisesti ja katselmoitu `v1`-tasolle):
 - `frontend/` — React + TypeScript + Vite (testit: Vitest + Testing Library; proxy `/api` → `http://localhost:5080`; komponentit `RecipeSearchSection`, `MealEditor`, `SavedMealsSection`)
 - `backend/` — ASP.NET Core Web API (.NET 10 LTS)
   - `Endpoints/` — HTTP-reitit ja perusvalidointi (`HealthEndpoints.cs`, `RecipeEndpoints.cs`, `SavedMealEndpoints.cs`)
@@ -61,16 +61,17 @@ Voit käynnistää Skillin uudessa istunnossa mainitsemalla sen nimeltä (esim. 
 
 ### Agentin tarkistamat komennot
 - Backend-build: `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` *(0 virhettä, 0 varoitusta; `--no-restore` vältää sandboxissa `NuGet.Config`-lukuongelman)*
-- Backend-testit: `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` *(21/21 läpäisty)*
+- Backend-testit: `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` *(25/25 läpäisty)*
 - Backend-käynnistys (savutesti): `dotnet run --project backend/ArjenRuokaApuri.Api.csproj --no-build --urls http://localhost:5080` *(vastaa `GET /api/health`, `POST /api/recipes/search`, `GET /api/meals` → `200 OK`)*
-- Frontend-testit (kansiossa `frontend/`): `npm test` *(Vitest: 8/8 läpäisty)*
+- Frontend-testit (kansiossa `frontend/`): `npm test` *(Vitest: 13/13 läpäisty)*
 - Frontend-build (kansiossa `frontend/`): `npm run build` *(`tsc -b && vite build` onnistui)*
 - Frontend-kehityspalvelin (kansiossa `frontend/`, runkosavutesti): `npx vite --port 5173 --strictPort` *(vastaa `GET http://localhost:5173/` → `200 OK`)*
 
 ### Käyttäjän omassa terminaalissa ja selaimessa tarkistamat komennot
 - Backend-käynnistys (projektin juuresta): `dotnet run --project backend/ArjenRuokaApuri.Api.csproj`
+- Backend-testit ilman `--no-restore`-valitsinta: `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj` *(kaikki läpäisty)*
 - Frontend-käynnistys (kansiossa `frontend/`): `npm run dev`
-- Selainkokeilu (`http://localhost:5173/`): näytti `Tila: ok — SQLite-tietokanta: yhdistetty` (Viten `/api`-proxy → .NET API → SQLite varmistettu).
+- Selainkokeilu (`http://localhost:5173/`): näytti `Tila: ok — SQLite: yhdistetty`, Viten `/api`-proxy → .NET API → SQLite varmistettu, hakupolku + muokkaus + tallennus + päivitys (ml. `Päivitetty:`-aikaleima korteissa) + poisto ja pysyvyys uudelleenkäynnistyksen yli toimivat.
 
 ### Vielä tarkistamattomat komennot
-- **`[TARKISTAMATON]`** Täysi NuGet-palautus + build/test ilman `--no-restore`-valitsinta käyttäjän terminaalissa (`dotnet build backend/ArjenRuokaApuri.Api.csproj`, `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj`).
+- **`[TARKISTAMATON]`** Erillinen `dotnet build backend/ArjenRuokaApuri.Api.csproj` ilman `--no-restore`-valitsinta (palautus ja käännös tulivat kuitenkin varmistettua käyttäjän `dotnet test` -ajon yhteydessä).

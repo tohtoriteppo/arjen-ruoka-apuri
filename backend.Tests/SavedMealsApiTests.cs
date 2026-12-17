@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using ArjenRuokaApuri.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -67,6 +69,14 @@ public class SavedMealsApiTests
                 Assert.NotNull(listAfterRestart);
                 Assert.Equal(2, listAfterRestart.Count);
 
+                var rawListJson = await client2.GetStringAsync("/api/meals");
+                using (var listDoc = JsonDocument.Parse(rawListJson))
+                {
+                    var updatedAtRaw = listDoc.RootElement[0].GetProperty("updatedAt").GetString();
+                    Assert.NotNull(updatedAtRaw);
+                    Assert.EndsWith("Z", updatedAtRaw, StringComparison.Ordinal);
+                }
+
                 var putResponse = await client2.PutAsJsonAsync($"/api/meals/{createdId}", new SaveMealRequest(
                     null,
                     "Muokattu ensimmäinen",
@@ -113,6 +123,22 @@ public class SavedMealsApiTests
                 0,
                 null));
             Assert.Equal(HttpStatusCode.BadRequest, badPost.StatusCode);
+
+            using var badPostJson = await JsonDocument.ParseAsync(await badPost.Content.ReadAsStreamAsync());
+            var badPostError = badPostJson.RootElement.GetProperty("error").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(badPostError));
+            Assert.DoesNotContain("Parameter", badPostError, StringComparison.Ordinal);
+
+            using var invalidJsonContent = new StringContent("{invalid", Encoding.UTF8, "application/json");
+            var invalidJsonResponse = await client.PostAsync("/api/meals", invalidJsonContent);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidJsonResponse.StatusCode);
+
+            var invalidJsonBody = await invalidJsonResponse.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("Exception", invalidJsonBody, StringComparison.Ordinal);
+            Assert.DoesNotContain(" at ", invalidJsonBody, StringComparison.Ordinal);
+            using var invalidDoc = JsonDocument.Parse(invalidJsonBody);
+            var invalidError = invalidDoc.RootElement.GetProperty("error").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(invalidError));
 
             var missingPut = await client.PutAsJsonAsync("/api/meals/99999", new SaveMealRequest(
                 null,

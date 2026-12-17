@@ -65,6 +65,8 @@ public class SavedMealServiceTests
                 var saved = Assert.Single(meals);
                 Assert.Equal("Oma mausteinen kanapasta", saved.Title);
                 Assert.Equal(2, saved.Servings);
+                Assert.Equal(DateTimeKind.Utc, saved.CreatedAt.Kind);
+                Assert.Equal(DateTimeKind.Utc, saved.UpdatedAt.Kind);
 
                 var originalRecipe = await reloadedDb.Recipes
                     .Include(r => r.Ingredients)
@@ -162,7 +164,41 @@ public class SavedMealServiceTests
 
         var service = new SavedMealService(db);
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
             service.CreateAsync(new SaveMealRequest(null, title, ingredients, servings, null)));
+        Assert.DoesNotContain("Parameter", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ExceedingMaxLengthsOrIngredientCount_ThrowsCleanArgumentException()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var service = new SavedMealService(db);
+
+        var tooLongTitle = new string('a', 121);
+        var tooLongNotes = new string('b', 2001);
+        var tooManyIngredients = Enumerable.Range(1, 51).Select(i => $"aines {i}").ToArray();
+        var tooLongIngredient = new string('c', 121);
+
+        var titleEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateAsync(new SaveMealRequest(null, tooLongTitle, ["pasta"], 2, null)));
+        Assert.DoesNotContain("Parameter", titleEx.Message, StringComparison.Ordinal);
+
+        var notesEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateAsync(new SaveMealRequest(null, "Pasta", ["pasta"], 2, tooLongNotes)));
+        Assert.DoesNotContain("Parameter", notesEx.Message, StringComparison.Ordinal);
+
+        var countEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateAsync(new SaveMealRequest(null, "Pasta", tooManyIngredients, 2, null)));
+        Assert.DoesNotContain("Parameter", countEx.Message, StringComparison.Ordinal);
+
+        var ingredientLenEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateAsync(new SaveMealRequest(null, "Pasta", [tooLongIngredient], 2, null)));
+        Assert.DoesNotContain("Parameter", ingredientLenEx.Message, StringComparison.Ordinal);
     }
 }

@@ -1,6 +1,6 @@
 # F1 — Raaka-ainehaku ja reseptikortit
 
-- **Tila:** Toteutettu — odottaa katselmointia
+- **Tila:** Toteutettu ja katselmoitu (v1)
 - **Liittyvät AC-tunnisteet:** `AC-1`, `AC-2`, `AC-3`
 
 ## 1. Tavoite

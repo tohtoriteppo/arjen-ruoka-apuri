@@ -11,6 +11,6 @@ public class HealthService(AppDbContext dbContext) : IHealthService
     {
         var canConnect = await dbContext.Database.CanConnectAsync(ct);
         var status = canConnect ? "ok" : "degraded";
-        return new HealthStatus(status, canConnect, "scaffold");
+        return new HealthStatus(status, canConnect, "v1");
     }
 }

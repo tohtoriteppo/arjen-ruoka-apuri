@@ -9,6 +9,19 @@ export interface SavedMealsSectionProps {
   onDelete: (id: number) => void;
 }
 
+const savedAtFormatter = new Intl.DateTimeFormat('fi-FI', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
+function formatSavedAt(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoDate;
+  }
+  return savedAtFormatter.format(parsed);
+}
+
 export function SavedMealsSection({
   meals,
   isLoading,
@@ -41,6 +54,10 @@ export function SavedMealsSection({
                 <h3>{meal.title}</h3>
                 <span className="meta">{meal.servings} annosta</span>
               </div>
+
+              <p className="meta">
+                Päivitetty: <time dateTime={meal.updatedAt}>{formatSavedAt(meal.updatedAt)}</time>
+              </p>
 
               <p className="matched-list">
                 <strong>Ainekset:</strong> {meal.ingredients.join(', ')}

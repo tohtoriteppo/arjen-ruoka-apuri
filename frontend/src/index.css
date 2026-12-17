@@ -133,7 +133,8 @@ textarea {
 }
 
 @media (max-width: 600px) {
-  .search-row {
+  .search-row,
+  .ingredient-row {
     flex-direction: column;
     align-items: stretch;
   }

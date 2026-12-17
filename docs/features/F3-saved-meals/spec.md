@@ -1,6 +1,6 @@
 # F3 — Tallennettujen aterioiden hallinta
 
-- **Tila:** Toteutettu — odottaa katselmointia
+- **Tila:** Toteutettu ja katselmoitu (v1)
 - **Liittyvät AC-tunnisteet:** `AC-5`, `AC-6`
 
 ## 1. Tavoite

@@ -53,6 +53,46 @@ public class RecipesApiTests
         }
     }
 
+    [Theory]
+    [InlineData(new[] { "kana", "pasta", "kerma" }, "Kermainen kanapasta")]
+    [InlineData(new[] { "punainen linssi", "tomaattimurska", "sipuli" }, "Tomaattinen linssikeitto")]
+    [InlineData(new[] { "jauheliha", "makaroni", "tomaattimurska" }, "Nopea makaronipata")]
+    public async Task PostSearch_WithThreeExampleInputs_ReturnsExpectedTopSeededRecipe(
+        string[] ingredients,
+        string expectedTopTitle)
+    {
+        var tempDbPath = Path.Combine(AppContext.BaseDirectory, $"ruokaapuri-recipes-examples-{Guid.NewGuid():N}.db");
+
+        try
+        {
+            await using var factory = CreateFactory(tempDbPath);
+            using var client = factory.CreateClient();
+
+            var response = await client.PostAsJsonAsync("/api/recipes/search", new
+            {
+                ingredients
+            });
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+            var results = json.RootElement.GetProperty("results");
+            Assert.True(results.GetArrayLength() >= 1);
+
+            var top = results[0];
+            Assert.Equal(expectedTopTitle, top.GetProperty("title").GetString());
+            Assert.True(top.GetProperty("matchedCount").GetInt32() >= 3);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(tempDbPath))
+            {
+                File.Delete(tempDbPath);
+            }
+        }
+    }
+
     [Fact]
     public async Task PostSearch_WithEmptyIngredients_ReturnsBadRequest()
     {
@@ -69,6 +109,11 @@ public class RecipesApiTests
             });
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+            var error = json.RootElement.GetProperty("error").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(error));
+            Assert.DoesNotContain("Parameter", error, StringComparison.Ordinal);
         }
         finally
         {

@@ -1,0 +1,31 @@
+# Arkkitehtuuri- ja suunnittelupäätökset — Arjen ruoka-apuri
+
+Tämä tiedosto kirjaa keskeiset arkkitehtuuri- ja rajauspäätökset perusteluineen.
+
+---
+
+## ADR-001: Agentin ydintehtäväksi keskusteleva arkiruoka- ja korvausehdottaja (`F4`)
+
+- **Päätös:** Valitaan Moduuli 2:n agenttiominaisuuden ydintehtäväksi keskusteleva arkiruoka- ja korvausehdottaja (Vaihtoehto A, [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md)).
+- **Perustelu:** Ratkaisee suoraan v1:n keskeisen käytännön tarpeen (vapaamuotoinen suomenkielinen syöte, taivutusmuodot ja korvausideat puuttuville aineksille) selkeällä, testattavalla rajauksella. Useamman päivän hävikkisuunnittelu ja tallennettujen aterioiden kierto ovat toteutettavissa jatkossa samojen lukevien työkalujen ja runtime-Skillin avulla ilman arkkitehtuurimuutosta.
+- **Vaihtoehdot:** Usean päivän suunnittelija tai pelkkä tallennettujen aterioiden kiertoavustin olisivat olleet joko liian laajoja ensimmäiseksi agenttikierrokseksi tai riippuvaisia suuresta määrästä valmiiksi tallennettuja aterioita.
+
+## ADR-002: Aloitus vain lukevilla työkaluilla
+
+- **Päätös:** Agentti saa aluksi vain lukevat työkalut (`search_recipes` ensin, sen rinnalle `list_saved_meals`). Tietokantaa muuttavia työkaluja ei toteuteta `F4`:ssä.
+- **Perustelu:** Pienentää virhe- ja kaksoiskappaleriskiä; käyttäjä tarkistaa ja tallentaa aterian yhä hallitusti `F2`/`F3`-lomakkeen kautta. Kirjoittava työkalu voidaan lisätä myöhemmin erillisellä hyväksynnällä ja eksplisiittisellä käyttäjävahvistuksella.
+
+## ADR-003: Agenttikerroksen sijoitus kansioon `backend/Agent/` (.NET 10)
+
+- **Päätös:** Toteutetaan sovelluksen oma agenttikerros C#/.NET 10 -pinoon kansioon `backend/Agent/` (eikä erilliseen Python-palveluun).
+- **Perustelu:** [IRecipeSearchService](../backend/Services/IRecipeSearchService.cs) ja [ISavedMealService](../backend/Services/ISavedMealService.cs) ovat jo HTTP-riippumattomia C#-palveluita EF Coren ja SQLiten päällä. Sama prosessi ja xUnit-testipaketti ([backend.Tests/](../backend.Tests/)) pitävät kehitysympäristön yksinkertaisena ja kytkennän suorana.
+
+## ADR-004: Erilliset silmukkarajat ja valemallitestit ennen oikeita mallikutsuja
+
+- **Päätös:** Agenttisilmukka valvoo erikseen mallikierroksia (`≤ 4`), työkalusuorituksia (`≤ 6`) ja kokonaisaikaa (`≤ 20 s`), ja testataan ensin deterministisesti valemallilla (`FakeLlmClient`) ennen hyväksyttyä oikeaa malliajoa.
+- **Perustelu:** Estää loputtomat työkalusilmukat, hallitsee kustannukset ja tekee reuna- ja aikakatkaisutapauksista toistettavasti testattavia ilman ulkoista verkko- tai API-avainriippuvuutta.
+
+## ADR-005: Työkalukääreen tiukka skeemavalidointi ja virhejaottelu (`SearchRecipesTool`)
+
+- **Päätös:** `SearchRecipesTool` validoi argumentit tiukalla skeemalla (`additionalProperties: false`, 1–20 ainesta à ≤ 60 merkkiä) ennen palvelukutsua, palauttaa odotetut syötevirheet mallille jäsenneltynä `{ ok: false, error }` -datana ja antaa odottamattomien järjestelmäpoikkeusten nousta kutsujalle.
+- **Perustelu:** Kielimalli voi korjata virheellisen työkalukutsun saadessaan selkeän rakenteisen virheilmoituksen, kun taas ohjelmointi- tai tietokantavirheiden peittäminen onnistumiseksi johtaisi hiljaisiin vikoihin ja vääriin tulkintoihin.

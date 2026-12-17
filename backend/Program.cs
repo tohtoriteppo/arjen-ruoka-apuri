@@ -1,3 +1,4 @@
+using ArjenRuokaApuri.Api.Agent.Tools;
 using ArjenRuokaApuri.Api.Data;
 using ArjenRuokaApuri.Api.Endpoints;
 using ArjenRuokaApuri.Api.Services;
@@ -21,6 +22,8 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 builder.Services.AddScoped<IHealthService, HealthService>();
 builder.Services.AddScoped<IRecipeSearchService, RecipeSearchService>();
 builder.Services.AddScoped<ISavedMealService, SavedMealService>();
+builder.Services.AddScoped<SearchRecipesTool>();
+builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<SearchRecipesTool>());
 
 var app = builder.Build();
 

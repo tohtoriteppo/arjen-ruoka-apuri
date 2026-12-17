@@ -130,3 +130,43 @@ Käyttäjä testasi sovelluksen omassa selaimessaan (`http://localhost:5173/`, b
 - **Ehdotus seuraavaksi laajennukseksi (Moduuli 2 / 3):**
   - **Moduuli 2 — Keskusteleva arkiruoka-agentti:** Rakennetaan olemassa olevan HTTP-riippumattoman palvelukerroksen ([IRecipeSearchService](../backend/Services/IRecipeSearchService.cs) ja [ISavedMealService](../backend/Services/ISavedMealService.cs)) päälle työkaluja käyttävä AI-agentti, jolle kotikokki voi kertoa vapaamuotoisesti jääkaapin sisällön, aikarajan tai korvaustoiveen (*"mitä tekisin kanasta ja riisistä 20 minuutissa, jos kerma puuttuu?"*). Agentti hakee pohjareseptit tietokannasta, ehdottaa muunnoksia ja voi käyttäjän vahvistuksella tallentaa ehdotuksen `SavedMeals`-tauluun.
   - **Myöhemmin (Moduuli 3 — RAG):** Kytketään rinnalle omasta aineistosta (esim. raaka-aineiden säilyvyys-, hävikki- ja budjettivinkkioppaasta) lähdeviittein vastaava RAG-haku ilman ravitsemus- tai allergialupauksia.
+
+---
+
+## 2026-12-17 — Moduuli 2: `agent-example`-kokeilu ja `F4`-määrittely (`agents / agent-job`)
+
+### 1. Erillisen `agent-example`-esimerkin offline-kokeilu
+- **Kansion polku:** `c:\Users\sotil\Documents\agent-example` (haara `main`, commit `b7abe41`; kokeiludatakansio `c:\Users\sotil\Documents\agent-example-offline-data`).
+- **Ajettu polku (`EXAMPLE_AGENT_OFFLINE=1`):**
+  - `example_agent.py "add Call Bob #work"` → `Saved - Call Bob (#work) [note_55b6175ab8]`
+  - `example_agent.py "find Bob"` → `Found: - Call Bob (#work)`
+  - `example_agent.py "summarize"` → `1 note(s). Top tags: #work (1). Latest: Call Bob.`
+  - `notes.json` sisälsi yhden rakenteisen `Note`-olion (`id`, `title`, `body`, `tags`, `created_at`).
+- **Keskeiset oppimishavainnot:**
+  - Offline-ajo käytti regex-pohjaista reititystä ja determinististä `summarize_offline`-aliagenttia — se testasi vain sovellus- ja tallennuskerrosta, **ei** kielimallin päätöksentekoa.
+  - `notes.json` on sovelluksen pysyvä muistiinpanokanta, ei keskusteluhistoria (`history` elää vain muistissa yksittäisen `--chat`-istunnon ajan), eikä `example-agent/`-mallissa ole käyttäjäeristystä.
+
+### 2. Oman sovelluksen agenttiominaisuuden määrittely (`F4`)
+- Laadittiin luonnosmäärittely [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md) (`AC-8`–`AC-11`), päivitettiin [spec.md](./spec.md) (`Agentti-yleiskuva`), [features/README.md](./features/README.md) ja luotiin päätösloki [decisions.md](./decisions.md) (`ADR-001`–`ADR-004`).
+- Valittu tehtävä: keskusteleva arkiruoka- ja korvausehdottaja (`backend/Agent/` .NET 10 -pinoon), alkaen lukevilla työkaluilla (`search_recipes` ensin, `list_saved_meals` toisena) ja erillisillä silmukkarajoilla (`4` mallikierrosta, `6` työkalusuoritusta, `20 s` aikaraja).
+- **Hyväksyntä (2026-12-17):** Käyttäjä hyväksyi `F4`-määrittelyn ja `AC-8`–`AC-11`-tarkennukset ennen toteutukseen siirtymistä.
+
+---
+
+## 2026-12-17 — `F4`: Ensimmäinen lukeva työkalu `search_recipes` (`agents / tool-contract`, `AC-8`)
+
+### 1. TDD-kierros (ilman kielimallia)
+- **RED:** Luotiin työkalusopimus [IAgentTool.cs](../backend/Agent/Tools/IAgentTool.cs), tynkä [SearchRecipesTool.cs](../backend/Agent/Tools/SearchRecipesTool.cs) sekä 14 testitapausta tiedostoon [SearchRecipesToolTests.cs](../backend.Tests/SearchRecipesToolTests.cs) → `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` epäonnistui odotetusti (`25 passed, 14 failed` — `NotImplementedException` ja tyhjä metadata).
+- **GREEN:** Toteutettiin [SearchRecipesTool.cs](../backend/Agent/Tools/SearchRecipesTool.cs) (JSON-skeema `additionalProperties: false`, enintään 20 ainesta × 60 merkkiä, duplikaattien poisto, `IRecipeSearchService`-kutsu, camelCase-JSON) sekä DI-rekisteröinti [Program.cs](../backend/Program.cs):ään →
+  - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`)
+  - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **39/39 läpäisty** (14 uutta `AC-8`-testiä + kaikki 25 aiempaa regressiotestiä).
+
+### 2. Katselmointi (`AC-8` ja tietorajat)
+- **Hyväksymiskriteeri `AC-8` (`läpäisty`):** Työkalu paljastaa nimensä (`search_recipes`), mallille suunnatun käyttökuvauksen ja tiukan JSON-parametriskeeman, validoi syötteet ennen palvelukutsua ja palauttaa aidot SQLite-tulokset, osumattoman tuloksen (`count: 0` + suomenkielinen viesti) tai jäsennellyn `{ ok: false, error }` -virheen ilman sisäisiä pinojälkiä.
+- **Testatut tietorajat ja tietoturva:**
+  - Argumenttien validointi torjuu ei-objektit, tuntemattomat kentät, puuttuvan/vääräntyyppisen `ingredients`-kentän, tyhjät listat sekä yli 20 aineksen ja yli 60 merkin syötteet ennen tietokannan lukua.
+  - Yhden käyttäjän paikallinen sovellus — ei keksittyjä käyttäjätilejä; työkalu on vain lukeva (`Recipes`- ja `SavedMeals`-rivimäärät säilyvät muuttumattomina).
+  - Odottamattomat järjestelmäpoikkeukset (`InvalidOperationException`) nousevat edelleen kutsujalle eivätkä peity onnistumiseksi.
+- **Avoimet puutteet (toteutetaan seuraavissa askeleissa):**
+  - Toinen lukeva työkalu (`list_saved_meals`), agenttisilmukka silmukkarajoineen (`AC-9`, `AC-10`), Skill-lataaja (`AC-11`) ja oikea mallikutsu toteutetaan seuraavissa askeleissa (`agent-loop`, `delegation`).
+  - Täysi `dotnet test` ilman `--no-restore`-valitsinta ajetaan käyttäjän omassa terminaalissa.

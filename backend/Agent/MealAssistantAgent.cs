@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using ArjenRuokaApuri.Api.Agent.Skills;
 using ArjenRuokaApuri.Api.Agent.Tools;
 
 namespace ArjenRuokaApuri.Api.Agent;
@@ -11,9 +12,11 @@ public class MealAssistantAgent(
     IAgentLlmClient llmClient,
     IEnumerable<IAgentTool> tools,
     ILogger<MealAssistantAgent> logger,
-    AgentLoopOptions? options = null) : IMealAssistantAgent
+    AgentLoopOptions? options = null,
+    IAgentSkillLoader? skillLoader = null) : IMealAssistantAgent
 {
     private readonly AgentLoopOptions _options = options ?? new AgentLoopOptions();
+    private readonly IAgentSkillLoader? _skillLoader = skillLoader;
     private readonly List<IAgentTool> _toolList = tools.ToList();
     private readonly Dictionary<string, IAgentTool> _toolsByName =
         tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
@@ -32,6 +35,7 @@ public class MealAssistantAgent(
         }
 
         var trimmedHistory = TrimHistory(request.History);
+        var systemPrompt = BuildSystemPrompt();
         var runId = Guid.NewGuid().ToString("N")[..12];
         var stopwatch = Stopwatch.StartNew();
 
@@ -67,7 +71,8 @@ public class MealAssistantAgent(
                         trimmedHistory,
                         _toolList,
                         toolHistory,
-                        modelTurns + 1);
+                        modelTurns + 1,
+                        systemPrompt);
                     turn = await llmClient.GenerateTurnAsync(turnRequest, timeoutCts.Token);
                 }
                 catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
@@ -155,6 +160,23 @@ public class MealAssistantAgent(
             toolCalls,
             toolsUsed,
             referencedRecipeIds);
+    }
+
+    private string BuildSystemPrompt()
+    {
+        const string basePrompt =
+            "Olet Arjen ruoka-apuri, kiireisen kotikokin suomenkielinen arkiruoka-avustin. " +
+            "Käytä vain annettuja lukevia työkaluja äläkä koskaan keksi reseptejä tai tunnisteita. " +
+            "Älä tee ostoslistoja, älä esitä kauppahintoja, älä anna ravitsemusneuvontaa äläkä lupaa allergiaturvallisuutta.";
+
+        var skills = _skillLoader?.LoadSkills() ?? [];
+        if (skills.Count == 0)
+        {
+            return basePrompt;
+        }
+
+        var skillSections = skills.Select(s => s.Content);
+        return $"{basePrompt}\n\n## Runtime-Skillit\n\n{string.Join("\n\n---\n\n", skillSections)}";
     }
 
     private IReadOnlyList<AgentChatMessage> TrimHistory(IReadOnlyList<AgentChatMessage>? history)

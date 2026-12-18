@@ -194,3 +194,37 @@ Käyttäjä testasi sovelluksen omassa selaimessaan (`http://localhost:5173/`, b
   - `Recipes`- ja `SavedMeals`-taulut säilyvät muuttumattomina ajon yli, ja `ReferencedRecipeIds` sisältää aidon SQLite-kannasta palautetun reseptin tunnisteen (`POST /api/agent/chat` + `MealAssistantAgentTests`).
   - **Oikea kielimalliajo on odottamassa:** Käyttäjän `0 €` -päätöksen mukaisesti maksullista tai ulkoista kielimallirajapintaa ei ole kytketty eikä yhtään mallikutsua ole ajettu; valemallia (`mock`) ja sääntöpohjaista `OfflineAgentLlmClient`-reittiä (`offline`) ei esitetä todisteena oikean kielimallin valinnoista.
   - Täysi `dotnet test` ilman `--no-restore`-valitsinta on vielä käyttäjän terminaalissa tarkistettava.
+
+---
+
+## 2026-12-17 — `F4`: Runtime-Skill, aliagentin arviointi ja koko `F4`-katselmointi (`agents / delegation`, `AC-11`)
+
+### 1. TDD-kierros (`AgentSkillLoader` + `pantry-meal-suggestion.md`)
+- **RED:** Luotiin sopimus [IAgentSkillLoader.cs](../backend/Agent/Skills/IAgentSkillLoader.cs), tynkä [AgentSkillLoader.cs](../backend/Agent/Skills/AgentSkillLoader.cs), hyväksytty Skill [pantry-meal-suggestion.md](../backend/Agent/Skills/pantry-meal-suggestion.md) sekä 5 testiä tiedostoon [AgentSkillLoaderTests.cs](../backend.Tests/AgentSkillLoaderTests.cs) → `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` epäonnistui odotetusti (`57 passed, 5 failed`, `NotImplementedException`).
+- **GREEN:** Toteutettiin `AgentSkillLoader` (lukee `backend/Agent/Skills/*.md` aakkosjärjestyksessä, poimii YAML-frontmatterista `name`-kentän), liitettiin `BuildSystemPrompt()` osaksi [MealAssistantAgent.cs](../backend/Agent/MealAssistantAgent.cs) → `LlmTurnRequest.SystemPrompt` ja rekisteröitiin `IAgentSkillLoader` tiedostossa [Program.cs](../backend/Program.cs) →
+  - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`)
+  - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **62/62 läpäisty** (5 uutta `AC-11`-testiä + 57 aiempaa regressiotestiä).
+
+### 2. Eristetyt vertailutapaukset (Skillin kanssa vs. ilman Skilliä, `FakeLlmClient`)
+Ajettiin samat kolme tapausta eristetyllä seed-SQLite-testikannalla (`AgentSkillLoaderTests.MealAssistantAgent_InjectsSkillContentIntoSystemPrompt_AcrossSuccessErrorAndAmbiguousCases`):
+1. **Onnistumistapaus:** *"Kaapissa on kanaa, pastaa ja kermaa, aikaa 25 min"* → `search_recipes` palauttaa *Kermainen kanapasta*, `StopReason == "completed"`.
+2. **Virhetapaus:** työkalupyyntö tyhjällä syötteellä (`{"ingredients": []}`) → työkalu palauttaa `{ ok: false, error }` ja ajo jatkuu siististi loppuun ilman kaatumista.
+3. **Epäselvyystapaus:** *"Mitä tekisin tänään ruoaksi?"* (ei raaka-aineita) → tarkennuskysymys ilman työkalukutsua.
+
+- **Rehellinen erottelu:** Nämä `FakeLlmClient`-ajot todentavat **teknisen kytkennän**, että `pantry-meal-suggestion.md`-tiedoston todellinen sisältö välittyy `SystemPrompt`-kontekstiin Skillin ollessa käytössä (ja puuttuu ilman Skilliä). **Oikea mallivertailu** (parantaako Skill oikean kielimallin vastauksia) on **odottamassa** (`0 €` -linja — emme väitä laadunparannusta ilman todellista malliajoa).
+- **Säilytettävä tapausjoukko tuleviin moduuleihin (`Evals`, `RAG`, `Harden`):** yllä olevat onnistumis-, virhe- ja epäselvyystapaukset sekä `MealAssistantAgentTests`-rajatapaukset (`max_model_turns`, `max_tool_calls`, `timeout`, `empty_response`, historian rajaus) säilytetään regressio- ja arviointipohjana.
+
+### 3. Aliagentin tarpeen arviointi
+- Tutkittiin `agent-example`-esimerkin `summarize_notes()` → `run_subagent()` → `subagents/note_summarizer.py` (erillinen prosessi, `EXAMPLE_AGENT_DATA_DIR`-välitys ympäristömuuttujassa, 90 s aikaraja, JSON-kuori `{"status", "data"}`, `SubagentError`).
+- Kirjattiin päätös [ADR-007](./decisions.md): yksi agentti riittää `F4`:lle; erillistä aliagenttia ei rakenneta ilman uutta hyväksyntää.
+
+### 4. Koko `F4`-agenttiominaisuuden katselmointi (`review-and-audit`, `AC-8`–`AC-11`)
+
+| AC | Toteutuskohta | Todellinen havainto (agentin xUnit-testit / tarkistus) | Tila |
+| --- | --- | --- | --- |
+| **AC-8** | [SearchRecipesTool.cs](../backend/Agent/Tools/SearchRecipesTool.cs), [IAgentTool.cs](../backend/Agent/Tools/IAgentTool.cs) | `SearchRecipesToolTests` (14/14 läpäisty ilman mallia): skeema, SQLite-haku, osumaton tila, 10 virhetapausta + poikkeuspropagointi. | `läpäisty` |
+| **AC-9** | [MealAssistantAgent.cs](../backend/Agent/MealAssistantAgent.cs), [AgentModels.cs](../backend/Agent/AgentModels.cs) | `MealAssistantAgentTests` (8/8 läpäisty valemallilla): `MaxModelTurns=4`, `MaxToolCalls=6` (myös 4+4 samalla kierroksella), `Timeout`, `empty_response`, `MaxHistoryTurns=10`, loki ilman salaisuuksia tai viestitekstiä. | `läpäisty` |
+| **AC-10** | [MealAssistantAgent.cs](../backend/Agent/MealAssistantAgent.cs), [AgentEndpoints.cs](../backend/Endpoints/AgentEndpoints.cs), [OfflineAgentLlmClient.cs](../backend/Agent/OfflineAgentLlmClient.cs) | `MealAssistantAgentTests` + `AgentApiTests` (2/2): `Recipes`- ja `SavedMeals`-taulut muuttumattomat, `ReferencedRecipeIds` sisältää aidot työkalun palauttamat ID:t. *Oikea LLM-ajo vielä odottaa (0 € -linja).* | `osittain läpäisty` *(valemalli & offline ok; oikea LLM odottaa)* |
+| **AC-11** | [AgentSkillLoader.cs](../backend/Agent/Skills/AgentSkillLoader.cs), [pantry-meal-suggestion.md](../backend/Agent/Skills/pantry-meal-suggestion.md) | `AgentSkillLoaderTests` (5/5 läpäisty): lataa `backend/Agent/Skills/*.md` -tiedoston ja injektoi `SystemPrompt`-kontekstiin onnistumis-, virhe- ja epäselvyystapauksissa. *Oikea LLM-vertailu odottaa (0 € -linja).* | `osittain läpäisty` *(lataus & kytkentä ok; oikea LLM-vertailu odottaa)* |
+
+- **Avoimet kohdat:** Oikea kielimallikokeilu (ja Skillin laadullinen mallivertailu) on jätetty odottamaan mahdollista ilmaista/hyväksyttyä API-avainta myöhemmissä moduuleissa (`Evals`); täysi `dotnet test` ilman `--no-restore`-valitsinta ajetaan tarvittaessa käyttäjän terminaalissa.

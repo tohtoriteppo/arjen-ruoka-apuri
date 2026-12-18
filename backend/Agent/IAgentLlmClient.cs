@@ -12,7 +12,8 @@ public record LlmTurnRequest(
     IReadOnlyList<AgentChatMessage> History,
     IReadOnlyList<IAgentTool> AvailableTools,
     IReadOnlyList<LlmToolExecutionRecord> ToolHistory,
-    int TurnNumber);
+    int TurnNumber,
+    string SystemPrompt = "");
 
 public record LlmTurnResponse(
     string? ReplyText,

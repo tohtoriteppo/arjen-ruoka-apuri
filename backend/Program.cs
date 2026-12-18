@@ -1,4 +1,5 @@
 using ArjenRuokaApuri.Api.Agent;
+using ArjenRuokaApuri.Api.Agent.Skills;
 using ArjenRuokaApuri.Api.Agent.Tools;
 using ArjenRuokaApuri.Api.Data;
 using ArjenRuokaApuri.Api.Endpoints;
@@ -28,6 +29,11 @@ builder.Services.AddScoped<ListSavedMealsTool>();
 builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<SearchRecipesTool>());
 builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<ListSavedMealsTool>());
 builder.Services.AddSingleton(new AgentLoopOptions());
+builder.Services.AddSingleton<IAgentSkillLoader>(sp =>
+{
+    var env = sp.GetRequiredService<IHostEnvironment>();
+    return new AgentSkillLoader(Path.Combine(env.ContentRootPath, "Agent", "Skills"));
+});
 builder.Services.AddScoped<IAgentLlmClient, OfflineAgentLlmClient>();
 builder.Services.AddScoped<IMealAssistantAgent, MealAssistantAgent>();
 

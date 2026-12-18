@@ -1,6 +1,6 @@
 # F4 — Keskusteleva arkiruoka- ja korvausehdottaja (AI-agentti)
 
-- **Tila:** Hyväksytty — odottaa toteutusta
+- **Tila:** Toteutettu ja katselmoitu (`0 €` offline-/valemallitasolla; oikea malliajo odottaa)
 - **Liittyvät AC-tunnisteet:** `AC-8`, `AC-9`, `AC-10`, `AC-11`
 
 ## 1. Tavoite

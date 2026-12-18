@@ -10,7 +10,7 @@ Tämä hakemisto kokoaa yhteen Arjen ruoka-apurin ensimmäisen version hyväksyt
 | **F2** | Ateriaehdotuksen muokkaaminen | Toteutettu ja katselmoitu (v1) | [F2-meal-customization/spec.md](./F2-meal-customization/spec.md) | `AC-4` |
 | **F3** | Tallennettujen aterioiden hallinta | Toteutettu ja katselmoitu (v1) | [F3-saved-meals/spec.md](./F3-saved-meals/spec.md) | `AC-5`, `AC-6` |
 | **Runko** | Sovellusrunko, paikallinen ajo ja yleiset rajaukset | Toteutettu ja katselmoitu (v1) | [../spec.md](../spec.md) | `AC-7` |
-| **F4** | Keskusteleva arkiruoka- ja korvausehdottaja (AI-agentti, Moduuli 2) | Hyväksytty — odottaa toteutusta | [F4-meal-assistant-agent/spec.md](./F4-meal-assistant-agent/spec.md) | `AC-8`, `AC-9`, `AC-10`, `AC-11` |
+| **F4** | Keskusteleva arkiruoka- ja korvausehdottaja (AI-agentti, Moduuli 2) | Toteutettu (`0 €` offline/valemalli; oikea malliajo odottaa) | [F4-meal-assistant-agent/spec.md](./F4-meal-assistant-agent/spec.md) | `AC-8`, `AC-9`, `AC-10`, `AC-11` |
 
 ---
 

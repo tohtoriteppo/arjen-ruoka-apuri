@@ -34,3 +34,9 @@ Tämä tiedosto kirjaa keskeiset arkkitehtuuri- ja rajauspäätökset perustelui
 
 - **Päätös:** Keskusteluhistoria rajataan enintään 10 viimeisimpään vuoroon (20 viestiä) pyynnön/istunnon muistissa ilman chat-viestien tallennusta tietokantaan, pysyvä ateriatieto säilyy yhteisessä paikallisessa SQLite-kannassa (2 hengen kotitalouskäyttö ilman käyttäjätilejä), ja `IAgentLlmClient` pidetään tässä vaiheessa `0 €` -linjalla (`OfflineAgentLlmClient` ajossa + `FakeLlmClient` testeissä).
 - **Perustelu:** Erottaa lyhytaikaisen keskusteluhistorian sovelluksen pysyvistä tiedoista (`SavedMeals`), palvelee suoraan 2 hengen yhteistä arkea ilman keksittyä kirjautumista ja täyttää silmukan sekä rajojen testauksen ilman API-kuluja; oikea ilmainen tai maksullinen LLM-sovitin on kytkettävissä myöhemmin vaihtamalla vain `IAgentLlmClient`-toteutus.
+
+## ADR-007: Yksi agentti riittää `F4`:lle (ei erillistä aliagenttia tässä vaiheessa)
+
+- **Päätös:** `F4`-arkiruoka-avustimeen ei rakenneta erillistä aliagenttia; `MealAssistantAgent` kutsuu suoraan molempia kevyitä lukevia työkaluja (`search_recipes` ja `list_saved_meals`) ja saa toimintaohjeet runtime-Skillistä (`backend/Agent/Skills/*.md`).
+- **Perustelu:** Esimerkin (`agent-example/subagents/note_summarizer.py`) erillinen prosessiraja on järkevä silloin, kun osatehtävä tarvitsee oman kontekstinsa ja itsenäisen tarkistettavan JSON-tuloksen (kuten laajan muistiinpanomassan tiivistys). Arjen ruoka-apurin 12 reseptin haku ja käyttäjän tallennettujen aterioiden listaus ovat nopeita, saman kyselyn sisäisiä lukuja, joissa erillinen prosessialue toisi vain turhaa viivettä ja lisäkustannuksia.
+- **Tuleva aliagenttiehdokas (vaatii erillisen hyväksynnän):** Jos sovellukseen lisätään myöhemmin koko viikon (5–7 päivän) hävikkiruokalistan suunnittelija tai Moduuli 3:n erillinen RAG-lähdeaineistotiivistäjä, se on luonteva eriyttää omaksi aliagentikseen.

@@ -63,7 +63,7 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
 | **F2** | Ateriaehdotuksen muokkaaminen | [F2-meal-customization/spec.md](./features/F2-meal-customization/spec.md) | `AC-4` |
 | **F3** | Tallennettujen aterioiden hallinta | [F3-saved-meals/spec.md](./features/F3-saved-meals/spec.md) | `AC-5`, `AC-6` |
 | **Runko** | Sovellusrunko, paikallinen ajo ja yleiset v1-rajaukset | Tämä tiedosto (`docs/spec.md`) | `AC-7` |
-| **F4 (Moduuli 2, hyväksytty)** | Keskusteleva arkiruoka- ja korvausehdottaja (AI-agentti) | [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md) | `AC-8`, `AC-9`, `AC-10`, `AC-11` |
+| **F4 (Moduuli 2)** | Keskusteleva arkiruoka- ja korvausehdottaja (AI-agentti) | [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md) | `AC-8`, `AC-9`, `AC-10`, `AC-11` |
 
 ### Yleinen hyväksymiskriteeri (sovellusrunko ja rajaukset)
 
@@ -71,13 +71,15 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
 | --- | --- | --- |
 | **AC-7** | Sovellus käynnistyy ja toimii paikallisesti ilman pilvi- tai LLM-avaimia, eikä käyttöliittymä anna ravitsemusneuvontaa tai allergiaturvallisuuden lupausta. | Paikallinen käynnistyssavutesti + käyttöliittymän katselmointi. |
 
-### Agentti-yleiskuva (Moduuli 2 — hyväksytty)
+### Agentti-yleiskuva (Moduuli 2 — toteutettu `0 €` offline-/valemallitasolla)
 
-- **Tehtävä:** [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md) tulkitsee vapaamuotoisen suomenkielisen arkiruokakyselyn (ml. taivutusmuodot ja aika-/toiverajat), etsii pohjareseptit tietokannasta ja ehdottaa 1–2 sopivaa ateriaa korvausvinkkeineen.
-- **Lukevat työkalut ensin:** Ensin `search_recipes` ([IRecipeSearchService](./features/F4-meal-assistant-agent/spec.md#lukevat-työkalut-ensin)), ja sen rinnalla `list_saved_meals` (`ISavedMealService`) omien aterioiden huomioimiseksi. Ei tietokantaan kirjoittavia työkaluja ilman erillistä päätöstä.
+- **Tehtävä:** [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md) tulkitsee arkiruokakyselyn, etsii pohjareseptit tietokannasta ja ehdottaa sopivia aterioita.
+- **Lukevat työkalut:** `search_recipes` (`SearchRecipesTool.cs` → `IRecipeSearchService`) ja `list_saved_meals` (`ListSavedMealsTool.cs` → `ISavedMealService`). Ei tietokantaan kirjoittavia työkaluja.
+- **Toteutus (`backend/Agent/`):** `MealAssistantAgent`, `IAgentLlmClient` + `0 €` `OfflineAgentLlmClient`, `AgentSkillLoader` (`backend/Agent/Skills/pantry-meal-suggestion.md`) ja reitti `POST /api/agent/chat`.
 - **Tietorajat:** Vain paikallisen SQLite-tietokannan `Recipes`- ja `SavedMeals`-taulut `Services/`-kerroksen kautta; ei pääsyä tiedostojärjestelmään tai komentoriville, eikä ostoslistoja, ravitsemusneuvontaa tai allergialupauksia.
-- **Pysähtymisehdot:** Erilliset rajat per pyyntö — enintään `4` mallikierrosta, `6` työkalusuoritusta ja `20 s` kokonaisaika.
-- **Suunnittelupäätökset:** Kirjattu tiedostoon [decisions.md](./decisions.md).
+- **Pysähtymisehdot:** Erilliset rajat per pyyntö — enintään `4` mallikierrosta, `6` työkalusuoritusta ja `20 s` kokonaisaika (`10` viimeisintä keskusteluvuoroa).
+- **Suunnittelupäätökset:** Kirjattu tiedostoon [decisions.md](./decisions.md) (`ADR-001`–`ADR-007`).
+- **Tila:** Silmukka, työkalut ja runtime-Skill on testattu xUnit-testeillä ja valemallilla (`FakeLlmClient`) + offline-integraatiotestillä; oikea ulkoinen malliajo on jätetty odottamaan (`0 €` -linjaus).
 
 ---
 
@@ -143,4 +145,4 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
   - Agentin tarkistukset: xUnit `25/25`, Vitest `13/13`, `tsc -b && vite build` ja `dotnet build --no-restore` onnistuivat.
   - Käyttäjän vahvistukset: täydet backend-testit ajettu omassa terminaalissa läpi ja korjatun päivitysajan näkyminen vahvistettu selaimessa päivitetyissä korteissa.
   - Kaikki AC- ja katselmointitulokset sekä hyväksytyn v1:n rajat on kirjattu tiedostoon [learning-log.md](./learning-log.md) ja linkitetty hakemistoon [features/README.md](./features/README.md).
-- **Seuraavaksi:** Kurssin **Moduuli 2 (AI-agentti)**: [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md) ja päätösloki [decisions.md](./decisions.md) ovat käyttäjän hyväksymiä, ja seuraava askel on ensimmäisen lukevan työkalun (`search_recipes`) suunnittelu ja TDD-toteutus ilman kielimallia (`agents / tool-contract`). RAG-vaihetta ei ole toteutettu.
+- **Seuraavaksi:** Kurssin **Moduuli 2 (`agents`)** on toteutettu `0 €` offline- ja valemallitasolla (xUnit `62/62` läpäisty; `F4` linkitetty tiedostoissa [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md), [decisions.md](./decisions.md) ja [learning-log.md](./learning-log.md)). Seuraava askel kurssilla on **Moduuli 3 (RAG: lähteisiin perustuvat vastaukset omasta aineistosta)**, ellei käyttäjä halua ensin kokeilla oikeaa ilmaista API-mallikutsua.

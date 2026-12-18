@@ -64,6 +64,7 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
 | **F3** | Tallennettujen aterioiden hallinta | [F3-saved-meals/spec.md](./features/F3-saved-meals/spec.md) | `AC-5`, `AC-6` |
 | **Runko** | Sovellusrunko, paikallinen ajo ja yleiset v1-rajaukset | Tämä tiedosto (`docs/spec.md`) | `AC-7` |
 | **F4 (Moduuli 2)** | Keskusteleva arkiruoka- ja korvausehdottaja (AI-agentti) | [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md) | `AC-8`, `AC-9`, `AC-10`, `AC-11` |
+| **F5 (Moduuli 3, hyväksytty)** | Kotikokin oppaiden RAG-haku ja lähdeviitteet | [F5-kitchen-guides-rag/spec.md](./features/F5-kitchen-guides-rag/spec.md) | `AC-12`, `AC-13`, `AC-14`, `AC-15` |
 
 ### Yleinen hyväksymiskriteeri (sovellusrunko ja rajaukset)
 
@@ -80,6 +81,12 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
 - **Pysähtymisehdot:** Erilliset rajat per pyyntö — enintään `4` mallikierrosta, `6` työkalusuoritusta ja `20 s` kokonaisaika (`10` viimeisintä keskusteluvuoroa).
 - **Suunnittelupäätökset:** Kirjattu tiedostoon [decisions.md](./decisions.md) (`ADR-001`–`ADR-007`).
 - **Tila:** Silmukka, työkalut ja runtime-Skill on testattu xUnit-testeillä ja valemallilla (`FakeLlmClient`) + offline-integraatiotestillä; oikea ulkoinen malliajo on jätetty odottamaan (`0 €` -linjaus).
+
+### RAG-yleiskuva (Moduuli 3 — hyväksytty)
+
+- **Tavoite:** [F5-kitchen-guides-rag/spec.md](./features/F5-kitchen-guides-rag/spec.md) täydentää kotikokin apuria numeroituihin lähdeviitteisiin (`[1]`) perustuvilla vastauksilla hyväksytyistä kotikokkioppaista.
+- **Lähdeaineistoluettelo:** [corpus.md](./corpus.md) määrittelee 3 kuvitteellista suomenkielistä opasta ([sailyvyys-ja-pakastusopas.md](./knowledge/sailyvyys-ja-pakastusopas.md), [havikki-ja-korvausopas.md](./knowledge/havikki-ja-korvausopas.md), [arkiruoan-suunnitteluopas.md](./knowledge/arkiruoan-suunnitteluopas.md)), niiden käyttöluvat ja 5 ennalta tarkistettua testikysymystä (`Q1`–`Q5`).
+- **Rajaukset:** Vain hyväksytty paikallinen aineisto; ei ostoslistoja, kauppahintoja, ravitsemusneuvontaa eikä allergiaturvallisuuslupauksia.
 
 ---
 
@@ -145,4 +152,4 @@ Yksityiskohtaiset toimintasäännöt, UI-tilat, rajapinnat ja ominaisuuskohtaise
   - Agentin tarkistukset: xUnit `25/25`, Vitest `13/13`, `tsc -b && vite build` ja `dotnet build --no-restore` onnistuivat.
   - Käyttäjän vahvistukset: täydet backend-testit ajettu omassa terminaalissa läpi ja korjatun päivitysajan näkyminen vahvistettu selaimessa päivitetyissä korteissa.
   - Kaikki AC- ja katselmointitulokset sekä hyväksytyn v1:n rajat on kirjattu tiedostoon [learning-log.md](./learning-log.md) ja linkitetty hakemistoon [features/README.md](./features/README.md).
-- **Seuraavaksi:** Kurssin **Moduuli 2 (`agents`)** on toteutettu `0 €` offline- ja valemallitasolla (xUnit `62/62` läpäisty; `F4` linkitetty tiedostoissa [F4-meal-assistant-agent/spec.md](./features/F4-meal-assistant-agent/spec.md), [decisions.md](./decisions.md) ja [learning-log.md](./learning-log.md)). Seuraava askel kurssilla on **Moduuli 3 (RAG: lähteisiin perustuvat vastaukset omasta aineistosta)**, ellei käyttäjä halua ensin kokeilla oikeaa ilmaista API-mallikutsua.
+- **Seuraavaksi:** Kurssin **Moduuli 3 (`rag`)** on käynnissä: `rag / corpus` on valmis (`rag-example` kokeiltiin Free Tier -avaimella, 3 kuvitteellista opasta `docs/knowledge/*.md`, lähdeluettelo [corpus.md](./corpus.md) ja [F5-kitchen-guides-rag/spec.md](./features/F5-kitchen-guides-rag/spec.md) `AC-12`–`AC-15` on hyväksytty). Seuraavaksi edetään askeleeseen `rag / retrieval` (pilkkominen, embeddingit ja `top-k`-haku).

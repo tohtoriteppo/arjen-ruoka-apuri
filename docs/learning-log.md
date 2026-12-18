@@ -228,3 +228,21 @@ Ajettiin samat kolme tapausta eristetyllä seed-SQLite-testikannalla (`AgentSkil
 | **AC-11** | [AgentSkillLoader.cs](../backend/Agent/Skills/AgentSkillLoader.cs), [pantry-meal-suggestion.md](../backend/Agent/Skills/pantry-meal-suggestion.md) | `AgentSkillLoaderTests` (5/5 läpäisty): lataa `backend/Agent/Skills/*.md` -tiedoston ja injektoi `SystemPrompt`-kontekstiin onnistumis-, virhe- ja epäselvyystapauksissa. *Oikea LLM-vertailu odottaa (0 € -linja).* | `osittain läpäisty` *(lataus & kytkentä ok; oikea LLM-vertailu odottaa)* |
 
 - **Avoimet kohdat:** Oikea kielimallikokeilu (ja Skillin laadullinen mallivertailu) on jätetty odottamaan mahdollista ilmaista/hyväksyttyä API-avainta myöhemmissä moduuleissa (`Evals`); täysi `dotnet test` ilman `--no-restore`-valitsinta ajetaan tarvittaessa käyttäjän terminaalissa.
+
+---
+
+## 2026-12-18 — Moduuli 3: `rag-example`-kokeilu, oma lähdeaineisto ja `F5`-luonnos (`rag / corpus`)
+
+### 1. Erillisen `rag-example`-esimerkin kokeilu
+- **Kansion polku:** `c:\Users\sotil\Documents\rag-example` (haara `main`, commit `9ba41f1`).
+- **Paikallinen pilkkominen (`0 €`, ilman API-avainta):** `rag.py chunks employee-handbook.md --engine scratch` palautti 7 katkelmaa (`employee-handbook.md#0`–`#6`); lomapäivien katkelma (`employee-handbook.md#3`, *Polar Pixel Employee Handbook > Vacation*, `379` merkkiä) säilytti alkuperäisen tekstin sanasta sanaan.
+- **Hyväksytty Free Tier -ajo (`sample_docs/`-kuvitteellinen aineisto):**
+  - `rag.py index --engine scratch` → `scratch: 6 added, 0 updated, 0 removed, 0 unchanged (6.5s)`.
+  - `rag.py ask "How many vacation days do I get after four years?" --engine scratch` → *"After four years of employment, you get a total of 30 days of vacation per year, as employees earn 25 vacation days per year and get 5 additional days after three full years of employment [1]."* (`*[1] employee-handbook.md — Polar Pixel Employee Handbook > Vacation score=0.784`, tarkistettu alkuperäisestä lähteestä).
+
+### 2. Oma lähdeaineisto (`docs/knowledge/`, `docs/corpus.md`) ja `F5`-luonnos
+- Luotiin 3 kuvitteellista suomenkielistä harjoitusopasta: [sailyvyys-ja-pakastusopas.md](./knowledge/sailyvyys-ja-pakastusopas.md), [havikki-ja-korvausopas.md](./knowledge/havikki-ja-korvausopas.md) ja [arkiruoan-suunnitteluopas.md](./knowledge/arkiruoan-suunnitteluopas.md).
+- Laadittiin lähdeaineistoluettelo [corpus.md](./corpus.md) (omistaja, Free Tier -lähetyslupa, päivitystiheys, 2 hengen lukuoikeus, 3 tarkistettua lähdekysymystä `Q1`–`Q3` täsmälleen lainattuine kohtineen ja 2 aineistosta puuttuvaa kysymystä `Q4`–`Q5`).
+- Tarkistettiin sanasta sanaan, että `Q1`–`Q3`-lainaukset esiintyvät lähdetiedostoissa ja `Q4`–`Q5`-tiedot puuttuvat aineistosta.
+- Laadittiin luonnosmäärittely [F5-kitchen-guides-rag/spec.md](./features/F5-kitchen-guides-rag/spec.md) (`AC-12`–`AC-15`) sekä päivitettiin [spec.md](./spec.md) ja [features/README.md](./features/README.md) odottamaan käyttäjän hyväksyntää.
+- **Hyväksyntä (2026-12-18):** Käyttäjä hyväksyi lähdeaineistoluettelon [corpus.md](./corpus.md), 3 kuvitteellista opasta sekä `F5`-määrittelyn (`AC-12`–`AC-15`) ja kuittasi `rag / corpus`-askeleen kirjatuksi.

@@ -5,7 +5,7 @@ namespace ArjenRuokaApuri.Api.Rag;
 /// <summary>
 /// Hallinnoi lähdedokumenttien pilkkomista, indeksointia ja top-k-hakua ilman vastauksen generointia.
 /// </summary>
-public sealed class RagRetrievalService
+public sealed class RagRetrievalService : IRagRetriever
 {
     private readonly SqliteVectorStore _store;
     private readonly IRagEmbedder _embedder;

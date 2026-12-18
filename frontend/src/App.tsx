@@ -9,6 +9,7 @@ import {
   type SaveMealInput,
 } from './api/mealsApi';
 import type { RecipeMatchResult } from './api/recipesApi';
+import { KitchenGuideSection } from './components/KitchenGuideSection';
 import { MealEditor, type MealDraft } from './components/MealEditor';
 import { RecipeSearchSection } from './components/RecipeSearchSection';
 import { SavedMealsSection } from './components/SavedMealsSection';
@@ -201,6 +202,8 @@ export function App() {
         onEdit={handleEditSavedMeal}
         onDelete={handleDeleteMeal}
       />
+
+      <KitchenGuideSection />
     </main>
   );
 }

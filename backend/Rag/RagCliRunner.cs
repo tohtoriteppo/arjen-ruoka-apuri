@@ -130,6 +130,52 @@ public static class RagCliRunner
                 return 0;
             }
 
+            case "ask":
+            {
+                if (positional.Count == 0 || string.IsNullOrWhiteSpace(positional[0]))
+                {
+                    Console.Error.WriteLine("Virhe: anna kysymys argumenttina, esim. rag ask \"kysymys\".");
+                    return 1;
+                }
+
+                var apiKey = DotEnvLoader.ResolveValue("GEMINI_API_KEY");
+                if (string.IsNullOrWhiteSpace(apiKey))
+                {
+                    Console.Error.WriteLine("Virhe: GEMINI_API_KEY puuttuu ympäristömuuttujista ja .env-tiedostosta.");
+                    return 1;
+                }
+
+                var query = string.Join(' ', positional);
+                var generationModel = DotEnvLoader.ResolveValue("GEMINI_GENERATION_MODEL") ?? "gemini-3.5-flash-lite";
+                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions);
+                var embedder = new GeminiRagEmbedder(apiKey, ragOptions.EmbeddingModel, ragOptions.Dimensions);
+                var retriever = new RagRetrievalService(store, embedder, ragOptions);
+                var generator = new GeminiRagAnswerGenerator(apiKey, generationModel);
+                var answerService = new RagAnswerService(retriever, generator);
+
+                var response = await answerService.AskAsync(query, ragOptions.TopK, ragOptions.MinScore);
+                Console.WriteLine($"Kysymys: {response.Question}");
+                Console.WriteLine($"Vastaus ({response.Model}): {response.Answer}");
+                Console.WriteLine($"Perustettu lähteisiin: {(response.Grounded ? "kyllä" : "ei")}");
+                if (response.InvalidCitations.Count > 0)
+                {
+                    Console.WriteLine($"Virheelliset viitenumerot: {string.Join(", ", response.InvalidCitations)}");
+                }
+
+                if (response.Sources.Count > 0)
+                {
+                    Console.WriteLine("Lähteet:");
+                    foreach (var source in response.Sources)
+                    {
+                        var marker = source.Cited ? "*" : " ";
+                        Console.WriteLine($"  {marker}[{source.Number}] score={source.Score.ToString("F4", CultureInfo.InvariantCulture)} | {source.ChunkId} | {source.Document} — {source.Title}");
+                        Console.WriteLine($"       {source.Text}");
+                    }
+                }
+
+                return 0;
+            }
+
             default:
                 PrintUsage();
                 return 1;
@@ -203,5 +249,6 @@ public static class RagCliRunner
         Console.WriteLine("  rag chunks [--corpus docs/corpus.md] [--max-chars 800] [--overlap 200]");
         Console.WriteLine("  rag index [--corpus docs/corpus.md] [--index-dir backend/Data/rag-index]");
         Console.WriteLine("  rag search \"<kysymys>\" [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65]");
+        Console.WriteLine("  rag ask \"<kysymys>\" [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65]");
     }
 }

@@ -167,6 +167,7 @@ public class MealAssistantAgent(
         const string basePrompt =
             "Olet Arjen ruoka-apuri, kiireisen kotikokin suomenkielinen arkiruoka-avustin. " +
             "Käytä vain annettuja lukevia työkaluja äläkä koskaan keksi reseptejä tai tunnisteita. " +
+            "Jos käytät search_docs-työkalua, perusta keittiö-, säilyvyys- ja korvausväitteet vain palautettuihin lähdekatkelmiin viittein [1], [2] äläkä keksi puuttuvaa tietoa, vaikka lähteet olisivat läheltä aihetta. " +
             "Älä tee ostoslistoja, älä esitä kauppahintoja, älä anna ravitsemusneuvontaa äläkä lupaa allergiaturvallisuutta.";
 
         var skills = _skillLoader?.LoadSkills() ?? [];

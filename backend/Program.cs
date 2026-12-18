@@ -34,8 +34,24 @@ builder.Services.AddScoped<IRecipeSearchService, RecipeSearchService>();
 builder.Services.AddScoped<ISavedMealService, SavedMealService>();
 builder.Services.AddScoped<SearchRecipesTool>();
 builder.Services.AddScoped<ListSavedMealsTool>();
+builder.Services.AddScoped<SearchDocsTool>();
 builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<SearchRecipesTool>());
 builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<ListSavedMealsTool>());
+builder.Services.AddScoped<IAgentTool>(sp => sp.GetRequiredService<SearchDocsTool>());
+builder.Services.AddSingleton(new RagOptions());
+builder.Services.AddScoped<IRagRetriever>(sp =>
+{
+    var env = sp.GetRequiredService<IHostEnvironment>();
+    var options = sp.GetRequiredService<RagOptions>();
+    var indexDir = Path.Combine(env.ContentRootPath, "Data", "rag-index");
+    return new ConfiguredRagRetriever(indexDir, options);
+});
+builder.Services.AddScoped<IRagAnswerGenerator>(_ =>
+{
+    var generationModel = DotEnvLoader.ResolveValue("GEMINI_GENERATION_MODEL") ?? "gemini-3.5-flash-lite";
+    return new GeminiRagAnswerGenerator(() => DotEnvLoader.ResolveValue("GEMINI_API_KEY"), generationModel);
+});
+builder.Services.AddScoped<IRagAnswerService, RagAnswerService>();
 builder.Services.AddSingleton(new AgentLoopOptions());
 builder.Services.AddSingleton<IAgentSkillLoader>(sp =>
 {
@@ -80,6 +96,7 @@ app.MapHealthEndpoints();
 app.MapRecipeEndpoints();
 app.MapSavedMealEndpoints();
 app.MapAgentEndpoints();
+app.MapRagEndpoints();
 
 app.Run();
 

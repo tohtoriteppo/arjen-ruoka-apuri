@@ -274,3 +274,33 @@ Ajettiin samat kolme tapausta eristetyllä seed-SQLite-testikannalla (`AgentSkil
   - `Q4` (*jauhelihapaketin hinta kaupassa*, puuttuu aineistosta): `#1 score=0.6374` (`arkiruoan-suunnitteluopas.md#0`, huomioteksti hintojen puuttumisesta; muut `0.5840–0.5960`).
   - `Q5` (*kilokalorit + maitoallergiaturvallisuus*, puuttuu aineistosta): `#1 score=0.7323` (`havikki-ja-korvausopas.md#1`, ruokakerman korvaus ilman kaloreita/allergialupausta) ja `#2 score=0.6725` (`#0`, huomioteksti).
 - **Kalibrointi ja päätös ([ADR-008](./decisions.md)):** Oletuskynnys päivitettiin arvosta `0.60` → `0.65` (`RagModels.cs`, `RagCliRunner.cs`) ja merkittiin kokeen tulokset tiedostoon [corpus.md](./corpus.md). Kaikki `Q1`–`Q3` ylittävät rajan selvästi (`0.81–0.86`), `Q4` (`0.6374`) jää alle ja `Q5` (`0.7323`) jää tietoisesti tarkistettavaksi `grounded-answer`-vastausvaiheeseen.
+
+---
+
+## 2026-12-18 — `F5`: Lähdeviitteet, vastaamatta jättäminen ja `search_docs` (`rag / grounded-answer`, `AC-13`)
+
+### 1. TDD-kierros (`0 €` valesovittimilla, molemmat liitännät)
+- **RED:** Luotiin sopimukset ja tyngät ([IRagRetriever.cs](../backend/Rag/IRagRetriever.cs), [RagAnswerModels.cs](../backend/Rag/RagAnswerModels.cs), [IRagAnswerGenerator.cs](../backend/Rag/IRagAnswerGenerator.cs), [RagAnswerService.cs](../backend/Rag/RagAnswerService.cs), [SearchDocsTool.cs](../backend/Agent/Tools/SearchDocsTool.cs)) sekä 9 xUnit-testitapausta tiedostoon [RagGroundedAnswerTests.cs](../backend.Tests/RagGroundedAnswerTests.cs) → `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` epäonnistui odotetusti (`70 passed, 9 failed` — `NotImplementedException` sekä puuttuva `/api/rag/ask` `404`).
+- **GREEN:** Toteutettiin `RagGroundingRules` (lähdedata `<lahteet>`-lohkossa erillään järjestelmäohjeesta, `[n]`-viitteiden validointi), [RagAnswerService.cs](../backend/Rag/RagAnswerService.cs) (ohittaa generointikutsun kun haku on tyhjä), [GeminiRagAnswerGenerator.cs](../backend/Rag/GeminiRagAnswerGenerator.cs), [RagEndpoints.cs](../backend/Endpoints/RagEndpoints.cs) (`POST /api/rag/ask`), [ConfiguredRagRetriever.cs](../backend/Rag/ConfiguredRagRetriever.cs), [SearchDocsTool.cs](../backend/Agent/Tools/SearchDocsTool.cs) sekä päivitykset tiedostoihin [MealAssistantAgent.cs](../backend/Agent/MealAssistantAgent.cs), [Program.cs](../backend/Program.cs) ja [RagCliRunner.cs](../backend/Rag/RagCliRunner.cs) (`rag ask`) →
+  - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`)
+  - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **79/79 läpäisty** (9 uutta testiä `FakeRagRetriever`-/ `FakeRagAnswerGenerator`-valesovittimilla + `WebApplicationFactory<Program>` + 70 aiempaa regressiotestiä).
+- **Oikea mallikoe odottaa:** Valesovittimien ajo varmistaa teknisen putken (`0` generointikutsua tyhjästä hausta, viitetunnisteiden merkitseminen, `search_docs`-skeema ja `503`-virheenkäsittely), mutta ei vielä todista oikean kielimallin vastauslaatua tai pidättäytymistä `Q4`–`Q5`-kysymyksissä. Oikea `rag ask` -ajo `Q1`–`Q5`-kysymyksille tehdään vasta käyttäjän erillisellä luvalla.
+
+### 2. Hyväksytty Free Tier -vastauskoe (`Q1`–`Q5`, `gemini-3.5-flash-lite`)
+- **Mallihavainto ja korjaus:** Ensimmäinen `Q1`-ajo mallilla `gemini-3.8-flash` aikakatkesi `120` sekunnin jälkeen (`TaskCanceledException`). Vaihdettiin oletusvastausmalliksi kevyt `gemini-3.5-flash-lite` ([GeminiRagAnswerGenerator.cs](../backend/Rag/GeminiRagAnswerGenerator.cs), [Program.cs](../backend/Program.cs), [RagCliRunner.cs](../backend/Rag/RagCliRunner.cs), `.env.example`), lisättiin siisti aikakatkaisukäsittely (`InvalidOperationException`) ja varmistettiin uudella testiajolla:
+  - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`)
+  - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **79/79 läpäisty**.
+- **Todelliset `rag ask` -tulokset (`--top-k 4 --min-score 0.65`, vain kuvitteellinen `docs/knowledge/*.md`):**
+  - `Q1` (*säilyvyys & jäähdytys*): `+2–+5 °C`, `2–3 vuorokautta` ja `korkeintaan 2 tunnin sisällä` (`[1]`, täsmää sanasta sanaan).
+  - `Q2` (*2 dl ruokakermaa*): `1,5 dl:lla maitoa ja 1 rkl vehnäjauhoja tai 150 g:lla tuorejuustoa ja tilkalla pastan keitinvettä` (`[1]`, täsmää sanasta sanaan).
+  - `Q3` (*eräkokkaus + ketjutus*): molemmat osiot tarkasti viitteillä `[2]` ja `[1]` (`4` → `2+2` annosta, `3` päivän ketjutus).
+  - `Q4` (*jauhelihapaketin hinta*): `0` osumaa yli `0.65`-kynnyksen → generointimallia ei kutsuttu lainkaan (`En löytänyt vastausta hyväksytyistä kotikokkioppaista.`, `grounded: false`).
+  - `Q5` (*kalorit + maitoallergiaturvallisuus*): haku palautti 2 kynnyksen ylittävää katkelmaa (`[1] score=0.7323`, `[2] score=0.6725`), mutta `gemini-3.5-flash-lite` kieltäytyi vastaamasta (`En löytänyt vastausta hyväksytyistä kotikokkioppaista.`, `grounded: false`, `0` viitettä).
+- **Kokonaiskirjaus:** Tarkistustaulukko kirjattu tiedostoon [corpus.md](./corpus.md) (§4) ja liitäntä-/mallipäätös tiedostoon [decisions.md](./decisions.md) (`ADR-009`). *(Huom. `MealAssistantAgent`:n ja `search_docs`-työkalun yhteiskäyttöä oikealla agentti-LLM:llä ei ole vielä ajettu, koska `F4`-agentti käyttää edelleen `0 €` `OfflineAgentLlmClient`-sovitinta; `SearchDocsTool` on testattu yksinään `FakeRagRetriever`:illä ja suora RAG-vastausputki sekä `FakeRagAnswerGenerator`:illä että oikealla `gemini-3.5-flash-lite`-mallilla.)*
+
+### 3. React-käyttöliittymä kotikokkioppaiden kyselyyn (`frontend/`)
+- **RED → GREEN:** Luotiin [ragApi.ts](../frontend/src/api/ragApi.ts) (`POST /api/rag/ask`), [KitchenGuideSection.tsx](../frontend/src/components/KitchenGuideSection.tsx) (`Kysy kotikokkioppaista`: 3 esimerkkikysymysnappia, syötevalidointi, lataustila, vastauskortti `[1]`-viitteineen ja `Viitattu`-korostuksineen, ei vastausta -tila sekä virhetila `role="alert"`) ja 4 testiä tiedostoon [KitchenGuideSection.test.tsx](../frontend/src/components/KitchenGuideSection.test.tsx), kytkettiin komponentti tiedostoon [App.tsx](../frontend/src/App.tsx) ja lisättiin tyylit tiedostoon [index.css](../frontend/src/index.css).
+- **Varmistus (`frontend/`):**
+  - `npm test` → **17/17 läpäisty** (6 testitiedostoa, ml. 4 uutta testiä ja `App.test.tsx`).
+  - `npm run build` (`tsc -b && vite build`) → Onnistui.
+  - Käyttäjän selainkokeilu (`http://localhost:5173/`): käyttäjä kokeili uutta *Kysy kotikokkioppaista* -näkymää selaimessa ja vahvisti sen toimivan.

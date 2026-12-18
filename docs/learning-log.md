@@ -246,3 +246,31 @@ Ajettiin samat kolme tapausta eristetyllä seed-SQLite-testikannalla (`AgentSkil
 - Tarkistettiin sanasta sanaan, että `Q1`–`Q3`-lainaukset esiintyvät lähdetiedostoissa ja `Q4`–`Q5`-tiedot puuttuvat aineistosta.
 - Laadittiin luonnosmäärittely [F5-kitchen-guides-rag/spec.md](./features/F5-kitchen-guides-rag/spec.md) (`AC-12`–`AC-15`) sekä päivitettiin [spec.md](./spec.md) ja [features/README.md](./features/README.md) odottamaan käyttäjän hyväksyntää.
 - **Hyväksyntä (2026-12-18):** Käyttäjä hyväksyi lähdeaineistoluettelon [corpus.md](./corpus.md), 3 kuvitteellista opasta sekä `F5`-määrittelyn (`AC-12`–`AC-15`) ja kuittasi `rag / corpus`-askeleen kirjatuksi.
+
+---
+
+## 2026-12-18 — `F5`: Oma .NET 10 RAG-pilkkominen, indeksointi ja `top-k`-haku (`rag / retrieval`, `AC-12`)
+
+### 1. Havainnot esimerkkireposta (`rag-example`) ja ympäristövalmistelu
+- Tutkittiin `rag-example`:n [chunking.py](../../rag-example/scratch/chunking.py), `embedder.py` ja `vector_store.py`.
+- Ajettiin paikallinen `0 €` pilkkomisesikatselu `rag.py chunks helsinki-office-guide.txt --engine scratch` → 3 katkelmaa (`#0`: `231` merkkiä, `#1`: `1043` merkkiä sisältäen useita otsikottomia aiheita kuten vierasohjeen ja kokoushuoneet, `#2`: `724` merkkiä). Valinnainen `scratch-semantic`-vertailu jätettiin ajamatta Free Tier -kiintiön säästämiseksi.
+- Lisättiin [.gitignore](../.gitignore)-tiedostoon `backend/Data/rag-index/` (`.env` ja `.env.local` olivat siellä jo valmiina) sekä luotiin mallipohja [.env.example](../.env.example).
+
+### 2. TDD-kierros (`backend/Rag/`, valesovittimella ilman oikeita API-kutsuja)
+- **RED:** Luotiin sopimukset ja tyngät ([RagModels.cs](../backend/Rag/RagModels.cs), [MarkdownChunker.cs](../backend/Rag/MarkdownChunker.cs), [CorpusCatalogLoader.cs](../backend/Rag/CorpusCatalogLoader.cs), [IRagEmbedder.cs](../backend/Rag/IRagEmbedder.cs), [SqliteVectorStore.cs](../backend/Rag/SqliteVectorStore.cs), [RagRetrievalService.cs](../backend/Rag/RagRetrievalService.cs), [DotEnvLoader.cs](../backend/Rag/DotEnvLoader.cs)) sekä 8 xUnit-testitapausta tiedostoon [RagRetrievalTests.cs](../backend.Tests/RagRetrievalTests.cs) → `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` epäonnistui odotetusti (`62 passed, 8 failed` — `NotImplementedException`).
+- **GREEN:** Toteutettiin yllä olevat sekä [GeminiRagEmbedder.cs](../backend/Rag/GeminiRagEmbedder.cs), [RagCliRunner.cs](../backend/Rag/RagCliRunner.cs) ja CLI-haara [Program.cs](../backend/Program.cs):ään (`args[0] == "rag"`):
+  - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`)
+  - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **70/70 läpäisty** (8 uutta RAG-testiä `FakeRagEmbedder`:illä ja erillisellä `Path.GetTempPath()`-indeksillä + 62 aiempaa regressiotestiä).
+  - Paikallinen `0 €` CLI-savutesti `dotnet run --project backend/ArjenRuokaApuri.Api.csproj --no-build -- rag chunks --corpus docs/corpus.md` → `3 dokumenttia, 12 katkelmaa (0 EUR, ei API-kutsuja)`.
+- **Oikea embedding-ajo odottaa:** Paikallista `.env`-tiedostoa ja käyttäjän lupaa ennen oikeita `gemini-embedding-2-preview` -kutsuja (`rag index` + `rag search` kysymyksille `Q1`–`Q5`).
+
+### 3. Hyväksytty Free Tier -indeksointi ja `Q1`–`Q5`-hakukoe (`gemini-embedding-2-preview`)
+- **Ympäristö ja lupa:** Käyttäjä loi paikallisen `.env`-tiedoston ja antoi luvan ajaa pelkän embedding-indeksoinnin sekä 5 testikysymystä kuvitteellisella `docs/knowledge/*.md`-aineistolla (mallipohja `.env.example` palautettiin ilman salaisuuksia; vastausten generointimallia ei kutsuttu).
+- **Indeksointi (`rag index --corpus docs/corpus.md --index-dir backend/Data/rag-index`):** `+3 lisätty, ~0 päivitetty, -0 poistettu, =0 ennallaan (yhteensä 12 katkelmaa)`.
+- **Todelliset `Q1`–`Q5`-hakupisteet (`rag search ... --top-k 4 --min-score 0`):**
+  - `Q1` (*pasta-/kastikeruoan säilyvyys ja jäähdytys*): `#1 score=0.8607` (`sailyvyys-ja-pakastusopas.md#1` *Jäähdytys ja jääkaappisäilytys*).
+  - `Q2` (*2 dl ruokakerman korvaaminen*): `#1 score=0.8424` (`havikki-ja-korvausopas.md#1` *Maitotuotteiden ja ruokakerman korvaaminen*).
+  - `Q3` (*4 annoksen eräkokkaus + ainesten ketjutus*): `#1 score=0.8214` (`arkiruoan-suunnitteluopas.md#2` *Perusainesten ketjuttaminen*) ja `#2 score=0.8097` (`arkiruoan-suunnitteluopas.md#1` *Kahden hengen eräkokkaus*).
+  - `Q4` (*jauhelihapaketin hinta kaupassa*, puuttuu aineistosta): `#1 score=0.6374` (`arkiruoan-suunnitteluopas.md#0`, huomioteksti hintojen puuttumisesta; muut `0.5840–0.5960`).
+  - `Q5` (*kilokalorit + maitoallergiaturvallisuus*, puuttuu aineistosta): `#1 score=0.7323` (`havikki-ja-korvausopas.md#1`, ruokakerman korvaus ilman kaloreita/allergialupausta) ja `#2 score=0.6725` (`#0`, huomioteksti).
+- **Kalibrointi ja päätös ([ADR-008](./decisions.md)):** Oletuskynnys päivitettiin arvosta `0.60` → `0.65` (`RagModels.cs`, `RagCliRunner.cs`) ja merkittiin kokeen tulokset tiedostoon [corpus.md](./corpus.md). Kaikki `Q1`–`Q3` ylittävät rajan selvästi (`0.81–0.86`), `Q4` (`0.6374`) jää alle ja `Q5` (`0.7323`) jää tietoisesti tarkistettavaksi `grounded-answer`-vastausvaiheeseen.

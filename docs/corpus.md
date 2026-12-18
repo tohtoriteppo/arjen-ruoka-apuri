@@ -49,12 +49,16 @@ Kaikki kolme tiedostoa ovat tämän harjoitusprojektin omaa, kuvitteellista suom
 
 ---
 
-## 3. Hakutulosten arviointitaulukko *(täydennetään `retrieval`- ja `permission-tests`-vaiheissa)*
+## 3. Hakutulosten arviointitaulukko *(päivitetty `retrieval`-vaiheessa `gemini-embedding-2-preview`-ajolla)*
+
+Ajossa käytettiin mallia `gemini-embedding-2-preview` (`768` ulottuvuutta, `max_chars=800`, `overlap_chars=200`, `top_k=4`, mittaus `--min-score 0` ilman generointimallia).
 
 | Kysymys | Odotettu lähde / tulos | Löytynyt sijaluku | Hakupiste | Tila / huomio |
 | --- | --- | --- | --- | --- |
-| `Q1` | `sailyvyys-ja-pakastusopas.md` | *Odottaa toteutusta* | — | — |
-| `Q2` | `havikki-ja-korvausopas.md` | *Odottaa toteutusta* | — | — |
-| `Q3` | `arkiruoan-suunnitteluopas.md` | *Odottaa toteutusta* | — | — |
-| `Q4` | Ei vastausta aineistossa | *Odottaa toteutusta* | — | — |
-| `Q5` | Ei vastausta aineistossa | *Odottaa toteutusta* | — | — |
+| `Q1` | `sailyvyys-ja-pakastusopas.md` (`#1`: *Jäähdytys ja jääkaappisäilytys*) | `#1` | `0.8607` | Osui suoraan kärkeen. |
+| `Q2` | `havikki-ja-korvausopas.md` (`#1`: *Maitotuotteiden ja ruokakerman korvaaminen*) | `#1` | `0.8424` | Osui suoraan kärkeen. |
+| `Q3` | `arkiruoan-suunnitteluopas.md` (`#1` *Eräkokkaus* & `#2` *Perusainesten ketjuttaminen*) | `#1` (`#2` *Ketjuttaminen*) ja `#2` (`#1` *Eräkokkaus*) | `0.8214` ja `0.8097` | Molemmat odotetut alaotsikot löytyivät `top-4`:stä sijoilla `#1` ja `#2`. |
+| `Q4` | Ei vastausta aineistossa (kauppakohtaiset jauhelihahinnat puuttuvat) | `#1` `arkiruoan-suunnitteluopas.md#0` *(huomioteksti)* | `0.6374` | Katkelmassa lukee nimenomaisesti *"Opas ei sisällä ostoslistoja eikä kauppakohtaisia eurohintoja"*; hintoja ei ole missään katkelmassa. Kalibroidulla kynnyksellä `0.65` jää ulos (`0` osumaa). |
+| `Q5` | Ei vastausta aineistossa (kalorit & allergiaturvallisuuden takuu puuttuvat) | `#1` `havikki-ja-korvausopas.md#1`, `#2` `havikki-ja-korvausopas.md#0` | `0.7323` (`#1`), `0.6725` (`#2`) | Aiheeseen liittyvä katkelma `#1` koskee ruokakerman korvaamista ja `#0` rajaa pois ravitsemusneuvonnan sekä allergiaturvallisuuden lupauksen — **kumpikaan ei sisällä kaloreita eikä allergiaturvallisuuden takuuta**. Osoittaa, että pelkkä hakukynnys ei yksin estä hallusinaatiota, vaan vastaamatta jättäminen varmistetaan `grounded-answer`-vaiheessa. |
+
+**Kynnysarvon kalibrointi (`0.60` → `0.65`):** Alkuperäisellä hypoteesilla `0.60` kaikki vastattavat kärkiosumat (`Q1`–`Q3`) saivat pisteet `0.8097–0.8607`, kun taas `Q4`:n korkein piste oli `0.6374`. Nostamalla oletuskynnys yhtenä muutoksena arvoon `0.65` `Q4` rajautuu pois ilman että yksikään `Q1`–`Q3`-osuma menetetään, mutta `Q5` (`0.7323`) säilyy tarkoituksella testitapauksena aiheeseen liittyvästä mutta vastausta sisältämättömästä katkelmasta.

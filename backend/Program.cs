@@ -3,10 +3,18 @@ using ArjenRuokaApuri.Api.Agent.Skills;
 using ArjenRuokaApuri.Api.Agent.Tools;
 using ArjenRuokaApuri.Api.Data;
 using ArjenRuokaApuri.Api.Endpoints;
+using ArjenRuokaApuri.Api.Rag;
 using ArjenRuokaApuri.Api.Services;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+
+if (args.Length > 0 && args[0].Equals("rag", StringComparison.OrdinalIgnoreCase))
+{
+    var exitCode = await RagCliRunner.RunAsync(args[1..]);
+    Environment.ExitCode = exitCode;
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 

@@ -6,6 +6,7 @@ frontend/dist/
 backend/Data/*.db
 backend/Data/*.db-shm
 backend/Data/*.db-wal
+backend/Data/rag-index/
 .vs/
 .env
 .env.local

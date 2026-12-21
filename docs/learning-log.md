@@ -343,3 +343,19 @@ Ajettiin samat kolme tapausta eristetyllä seed-SQLite-testikannalla (`AgentSkil
   - *Aineisto:* kaikki 3 opasta ovat kuvitteellista harjoitusaineistoa; yksityisiä yhteiskäyttöaineistoja ei indeksoida ilman tunnistautumista.
   - *Puuttuva tarkistus:* `MealAssistantAgent + search_docs` yhteiskäyttöä oikealla agentti-LLM:llä ei ole ajettu (`F4` käyttää `0 €` offline-sovitinta).
 - **Siirto `Evals`- ja `Harden`-moduuleihin:** Kirjattu tiedostoon [decisions.md](./decisions.md) (`ADR-010`) ja päivitetty päämäärittelyyn [spec.md](./spec.md).
+
+
+---
+
+## 2026-12-21 — Erillinen brownfield-työnäyte: Suroi (`brownfield / map`–`cold-review`)
+
+Tämä on erillinen oppimisportfolion työnäyte vieraasta koodikannasta — **Suroin määrittelyä ei kopioida Arjen ruoka-apurin ominaisuudeksi**.
+
+- **Paikallinen kansio:** `c:\Users\sotil\Documents\suroi`
+- **Alkuperäinen repo ja tarkka revisio:** `https://github.com/pasilastbot/suroi` (`master` / `333df720711724eef00eda9f466f320ab6d77373`)
+- **Keskeiset tuotokset (vain dokumentaatio ja speksi — pelin koodia ei muutettu):**
+  - Dokumentointisuunnitelma ja kattavuusraportti: `c:\Users\sotil\Documents\suroi\docs\content-plan.md` (`23` T1–T3-dokumenttia, `219` linkkiä / `0` rikkinäistä, `131` lähdepolkua / `0` puuttuvaa)
+  - Ominaisuusmäärittely (*player-character-selection*): `c:\Users\sotil\Documents\suroi\specs\features\player-character-selection.md`
+  - Työnäytteen oma katselmointi- ja päätösloki: `c:\Users\sotil\Documents\suroi\docs\learning-log.md`
+- **Riippumaton katselmointi (`brownfield / cold-review`):** Toteutettiin tuoreella, lukuoikeudella toimineella `research`-aliagentilla (`77d81742-04a5-46e3-a73b-aa10a248edbd`) ilman kirjoittajan keskustelutaustaa. Korjattiin lähteillä varmennetut virheet (`E-1`–`E-4`, `M-1`–`M-5`, `docs/protocol.md` `D-1`) ja jätettiin 8 tuotepäätöstä (`OD-1`–`OD-8`) omistajalle.
+- **Varmennuksen rajaus:** Vain staattinen koodi-, linkki- ja polkutarkistus; pelitestejä tai buildeja ei ajettu. Säilytetty mahdolliseen RDD-jatkoon.

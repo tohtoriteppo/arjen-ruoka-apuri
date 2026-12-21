@@ -81,13 +81,14 @@ public static class RagCliRunner
                 }
 
                 var docs = CorpusCatalogLoader.LoadFromCorpusFile(corpusPath);
-                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions);
+                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions, ragOptions.MaxChars, ragOptions.OverlapChars);
                 var embedder = new GeminiRagEmbedder(apiKey, ragOptions.EmbeddingModel, ragOptions.Dimensions);
                 var service = new RagRetrievalService(store, embedder, ragOptions);
 
                 var stats = await service.IndexDocumentsAsync(docs, requireExternalEmbeddingPermission: true);
+                var status = service.GetIndexStatus();
                 Console.WriteLine(
-                    $"Indeksointi valmis ({ragOptions.EmbeddingModel}): +{stats.Added} lisätty, ~{stats.Updated} päivitetty, -{stats.Removed} poistettu, ={stats.Unchanged} ennallaan (yhteensä {stats.TotalChunks} katkelmaa hakemistossa {indexDir}).");
+                    $"Indeksointi valmis ({ragOptions.EmbeddingModel}, tila={status.Status}): +{stats.Added} lisätty, ~{stats.Updated} päivitetty, -{stats.Removed} poistettu, ={stats.Unchanged} ennallaan (yhteensä {stats.TotalChunks} katkelmaa hakemistossa {indexDir}).");
                 return 0;
             }
 
@@ -107,7 +108,7 @@ public static class RagCliRunner
                 }
 
                 var query = string.Join(' ', positional);
-                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions);
+                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions, ragOptions.MaxChars, ragOptions.OverlapChars);
                 var embedder = new GeminiRagEmbedder(apiKey, ragOptions.EmbeddingModel, ragOptions.Dimensions);
                 var service = new RagRetrievalService(store, embedder, ragOptions);
 
@@ -147,7 +148,7 @@ public static class RagCliRunner
 
                 var query = string.Join(' ', positional);
                 var generationModel = DotEnvLoader.ResolveValue("GEMINI_GENERATION_MODEL") ?? "gemini-3.5-flash-lite";
-                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions);
+                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions, ragOptions.MaxChars, ragOptions.OverlapChars);
                 var embedder = new GeminiRagEmbedder(apiKey, ragOptions.EmbeddingModel, ragOptions.Dimensions);
                 var retriever = new RagRetrievalService(store, embedder, ragOptions);
                 var generator = new GeminiRagAnswerGenerator(apiKey, generationModel);
@@ -170,6 +171,59 @@ public static class RagCliRunner
                         var marker = source.Cited ? "*" : " ";
                         Console.WriteLine($"  {marker}[{source.Number}] score={source.Score.ToString("F4", CultureInfo.InvariantCulture)} | {source.ChunkId} | {source.Document} — {source.Title}");
                         Console.WriteLine($"       {source.Text}");
+                    }
+                }
+
+                return 0;
+            }
+
+            case "eval":
+            {
+                var apiKey = DotEnvLoader.ResolveValue("GEMINI_API_KEY");
+                if (string.IsNullOrWhiteSpace(apiKey))
+                {
+                    Console.Error.WriteLine("Virhe: GEMINI_API_KEY puuttuu ympäristömuuttujista ja .env-tiedostosta.");
+                    return 1;
+                }
+
+                var retrievalOnly = args.Any(a => string.Equals(a, "--retrieval-only", StringComparison.OrdinalIgnoreCase));
+                var generationModel = DotEnvLoader.ResolveValue("GEMINI_GENERATION_MODEL") ?? "gemini-3.5-flash-lite";
+                var store = new SqliteVectorStore(indexDir, ragOptions.EmbeddingModel, ragOptions.Dimensions, ragOptions.MaxChars, ragOptions.OverlapChars);
+                var embedder = new GeminiRagEmbedder(apiKey, ragOptions.EmbeddingModel, ragOptions.Dimensions);
+                var retriever = new RagRetrievalService(store, embedder, ragOptions);
+                IRagAnswerService? answerService = retrievalOnly
+                    ? null
+                    : new RagAnswerService(retriever, new GeminiRagAnswerGenerator(apiKey, generationModel));
+
+                var report = await RagEvaluationService.EvaluateAsync(
+                    retriever,
+                    RagEvaluationService.DefaultCorpusCases,
+                    ragOptions.TopK,
+                    ragOptions.MinScore,
+                    answerService);
+
+                Console.WriteLine($"Arviointi (top_k={report.TopK}, min_score={report.MinScore.ToString("F2", CultureInfo.InvariantCulture)}, generointi={(report.IncludesGenerationCheck ? generationModel : "ohitettu")}):");
+                Console.WriteLine($"  hit@{report.TopK}: {report.HitNumerator}/{report.HitDenominator}");
+                Console.WriteLine($"  recall@{report.TopK}: {report.RecallNumerator}/{report.RecallDenominator}");
+                Console.WriteLine(report.IncludesGenerationCheck
+                    ? $"  vastaamattomat (Q4–Q5 kieltäytyminen): {report.UnanswerablePassed}/{report.UnanswerableTotal}"
+                    : $"  vastaamattomat (Q4–Q5): vain haku tarkistettu ({report.UnanswerableTotal} kpl)");
+
+                foreach (var item in report.Results)
+                {
+                    var scoreText = item.TopScore.HasValue
+                        ? item.TopScore.Value.ToString("F4", CultureInfo.InvariantCulture)
+                        : "—";
+                    if (item.Answerable)
+                    {
+                        Console.WriteLine($"  {item.Id}: hit={(item.Hit ? "kyllä" : "ei")} ({item.FoundExpectedCount}/{item.ExpectedCount} odotettua), top={scoreText} ({item.TopChunkId ?? "—"})");
+                    }
+                    else
+                    {
+                        var refusalText = item.RefusedCorrectly.HasValue
+                            ? (item.RefusedCorrectly.Value ? "kieltäytyi" : "EI kieltäytynyt")
+                            : "ei generointitarkistusta";
+                        Console.WriteLine($"  {item.Id}: vastaamaton | osumia={item.RetrievedCount}, top={scoreText} ({item.TopChunkId ?? "—"}) | {refusalText}");
                     }
                 }
 
@@ -250,5 +304,6 @@ public static class RagCliRunner
         Console.WriteLine("  rag index [--corpus docs/corpus.md] [--index-dir backend/Data/rag-index]");
         Console.WriteLine("  rag search \"<kysymys>\" [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65]");
         Console.WriteLine("  rag ask \"<kysymys>\" [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65]");
+        Console.WriteLine("  rag eval [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65] [--retrieval-only]");
     }
 }

@@ -29,6 +29,8 @@ public sealed class RagRetrievalService : IRagRetriever
 
     public RagOptions Options { get; }
 
+    public RagIndexStatus GetIndexStatus() => _store.GetIndexStatus();
+
     public IReadOnlyList<RagChunk> PreviewChunks(IReadOnlyList<RagCorpusDocument> documents)
     {
         ArgumentNullException.ThrowIfNull(documents);
@@ -56,86 +58,96 @@ public sealed class RagRetrievalService : IRagRetriever
     {
         ArgumentNullException.ThrowIfNull(documents);
 
-        if (requireExternalEmbeddingPermission)
+        try
         {
-            var forbidden = documents.FirstOrDefault(d => !d.AllowExternalEmbedding);
-            if (forbidden is not null)
+            if (requireExternalEmbeddingPermission)
             {
-                throw new InvalidOperationException(
-                    $"Dokumentilla '{forbidden.Document}' ei ole lupaa ulkoiseen embedding-palveluun.");
+                var forbidden = documents.FirstOrDefault(d => !d.AllowExternalEmbedding);
+                if (forbidden is not null)
+                {
+                    throw new InvalidOperationException(
+                        $"Dokumentilla '{forbidden.Document}' ei ole lupaa ulkoiseen embedding-palveluun.");
+                }
             }
-        }
 
-        var existingHashes = _store.GetDocumentHashes();
-        var activeDocumentNames = documents.Select(d => d.Document).ToHashSet(StringComparer.Ordinal);
+            var existingHashes = _store.GetDocumentHashes();
+            var activeDocumentNames = documents.Select(d => d.Document).ToHashSet(StringComparer.Ordinal);
+            var staleDocuments = existingHashes.Keys
+                .Where(name => !activeDocumentNames.Contains(name))
+                .ToList();
 
-        var removed = 0;
-        foreach (var staleDocument in existingHashes.Keys)
-        {
-            if (!activeDocumentNames.Contains(staleDocument))
+            var unchanged = 0;
+            var pendingDocuments = new List<(RagCorpusDocument Doc, string Sha256, IReadOnlyList<RagChunk> Chunks, bool IsUpdate)>();
+
+            foreach (var doc in documents)
+            {
+                var bytes = await File.ReadAllBytesAsync(doc.FilePath, ct);
+                var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+                if (existingHashes.TryGetValue(doc.Document, out var previousHash) &&
+                    string.Equals(previousHash, sha256, StringComparison.Ordinal))
+                {
+                    unchanged++;
+                    continue;
+                }
+
+                var content = await File.ReadAllTextAsync(doc.FilePath, ct);
+                var chunks = MarkdownChunker.ChunkMarkdown(
+                    doc.Document,
+                    content,
+                    Options.MaxChars,
+                    Options.OverlapChars,
+                    doc.Owner,
+                    doc.Readers);
+
+                pendingDocuments.Add((doc, sha256, chunks, previousHash is not null));
+            }
+
+            // Upotetaan uudet/muuttuneet katkelmat ensin, jotta epäonnistunut API-kutsu ei poista vanhoja dokumentteja puoliksi.
+            var allItems = pendingDocuments
+                .SelectMany(p => p.Chunks)
+                .Select(c => (c.Title, c.Text))
+                .ToList();
+
+            var allVectors = allItems.Count == 0
+                ? []
+                : await _embedder.EmbedDocumentsAsync(allItems, ct);
+
+            var removed = 0;
+            foreach (var staleDocument in staleDocuments)
             {
                 _store.RemoveDocument(staleDocument);
                 removed++;
             }
+
+            var added = 0;
+            var updated = 0;
+            var offset = 0;
+            foreach (var (doc, sha256, chunks, isUpdate) in pendingDocuments)
+            {
+                var docVectors = allVectors.Skip(offset).Take(chunks.Count).ToList();
+                offset += chunks.Count;
+
+                _store.UpsertDocument(doc.Document, sha256, chunks, docVectors);
+
+                if (isUpdate)
+                {
+                    updated++;
+                }
+                else
+                {
+                    added++;
+                }
+            }
+
+            _store.RecordIndexSuccess(DateTime.UtcNow);
+            return new RagIndexStats(added, updated, removed, unchanged, _store.Count());
         }
-
-        var added = 0;
-        var updated = 0;
-        var unchanged = 0;
-        var pendingDocuments = new List<(RagCorpusDocument Doc, string Sha256, IReadOnlyList<RagChunk> Chunks, bool IsUpdate)>();
-
-        foreach (var doc in documents)
+        catch (Exception ex)
         {
-            var bytes = await File.ReadAllBytesAsync(doc.FilePath, ct);
-            var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
-
-            if (existingHashes.TryGetValue(doc.Document, out var previousHash) &&
-                string.Equals(previousHash, sha256, StringComparison.Ordinal))
-            {
-                unchanged++;
-                continue;
-            }
-
-            var content = await File.ReadAllTextAsync(doc.FilePath, ct);
-            var chunks = MarkdownChunker.ChunkMarkdown(
-                doc.Document,
-                content,
-                Options.MaxChars,
-                Options.OverlapChars,
-                doc.Owner,
-                doc.Readers);
-
-            pendingDocuments.Add((doc, sha256, chunks, previousHash is not null));
+            _store.RecordIndexFailure(ex.Message, DateTime.UtcNow);
+            throw;
         }
-
-        var allItems = pendingDocuments
-            .SelectMany(p => p.Chunks)
-            .Select(c => (c.Title, c.Text))
-            .ToList();
-
-        var allVectors = allItems.Count == 0
-            ? []
-            : await _embedder.EmbedDocumentsAsync(allItems, ct);
-
-        var offset = 0;
-        foreach (var (doc, sha256, chunks, isUpdate) in pendingDocuments)
-        {
-            var docVectors = allVectors.Skip(offset).Take(chunks.Count).ToList();
-            offset += chunks.Count;
-
-            _store.UpsertDocument(doc.Document, sha256, chunks, docVectors);
-
-            if (isUpdate)
-            {
-                updated++;
-            }
-            else
-            {
-                added++;
-            }
-        }
-
-        return new RagIndexStats(added, updated, removed, unchanged, _store.Count());
     }
 
     public async Task<IReadOnlyList<RagSearchHit>> SearchAsync(

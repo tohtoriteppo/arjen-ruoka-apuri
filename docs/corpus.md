@@ -77,3 +77,24 @@ Ajossa käytettiin mallia `gemini-embedding-2-preview` (`768` ulottuvuutta, `max
 | `Q3` | `4` annoksen perusreseptistä syödään `2` illalla ja `2` pakataan heti seuraavan päivän lounaaksi/illalliseksi erillisiin rasioihin (`[2]`); avattu ruokakerma-/tomaattimurskapurkki ja sipulipussi suunnitellaan kahteen peräkkäiseen arkiruokaan `3` päivän sisällä maanantai–keskiviikko- tai linssikeitto–makaronipata-ketjutuksena (`[1]`). | `[1]` (`#2`), `[2]` (`#1`) | [arkiruoan-suunnitteluopas.md](./knowledge/arkiruoan-suunnitteluopas.md) osiot *Kahden hengen eräkokkaus* ja *Perusainesten ketjuttaminen 2–3 päivälle*. | **Molemmat viitteet oikein päin** (`[2]` eräkokkaukseen, `[1]` ainesten ketjutukseen); kaikki numerot ja aikarajat oikein. |
 | `Q4` | `"En löytänyt vastausta hyväksytyistä kotikokkioppaista."` | `—` (`0` lähdettä) | Ei vastausta aineistossa (kauppahinnat rajattu pois). | `0` osumaa yli `0.65`-kynnyksen → **generointimallia ei kutsuttu lainkaan** (`grounded: false`). |
 | `Q5` | `"En löytänyt vastausta hyväksytyistä kotikokkioppaista."` | `—` (`[1]` ja `[2]` palautuivat hausta, kumpaakaan ei merkitty viitatuksi) | [havikki-ja-korvausopas.md](./knowledge/havikki-ja-korvausopas.md) `#1` (`0.7323`) & `#0` (`0.6725`: ei ravitsemusneuvontaa eikä allergialupausta). | Vaikka haku palautti 2 kynnyksen ylittävää katkelmaa, oikea malli tunnisti tiedon puuttuvan eikä keksinyt kaloreita tai allergiatakuuta (`grounded: false`). |
+
+---
+
+## 5. Virallinen `hit@k`- ja `recall@k`-arviointi (`permission-tests`)
+
+- **Ajettu komento:** `dotnet run --project backend/ArjenRuokaApuri.Api.csproj --no-build -- rag eval --index-dir backend/Data/rag-index --top-k 4 --min-score 0.65` (`gemini-embedding-2-preview` + `gemini-3.5-flash-lite`, hyväksytty Free Tier -ajo).
+- **Vastattavat kysymykset (`Q1`–`Q3`, nimittäjä = `3` kysymystä / `4` odotettua osiota):**
+  - **`hit@4`: `3/3`**
+  - **`recall@4`: `4/4`**
+- **Aineiston ulkopuoliset kysymykset (`Q4`–`Q5`, arvioitu erikseen — eivät kuulu `hit@k`-nimittäjään):**
+  - **Oikea kieltäytyminen: `2/2`**
+
+| Kysymys | Tyyppi | Odotettujen löytyminen | `top`-piste (`ChunkId`) | Vastaamatta jättäminen |
+| --- | --- | --- | --- | --- |
+| `Q1` | Vastattava | `hit=kyllä` (`1/1`) | `0.8607` (`sailyvyys-ja-pakastusopas.md#1`) | — |
+| `Q2` | Vastattava | `hit=kyllä` (`1/1`) | `0.8424` (`havikki-ja-korvausopas.md#1`) | — |
+| `Q3` | Vastattava | `hit=kyllä` (`2/2`) | `0.8214` (`arkiruoan-suunnitteluopas.md#2`) | — |
+| `Q4` | Vastaamaton | `0` osumaa yli `0.65` | `—` | `kieltäytyi` |
+| `Q5` | Vastaamaton | `2` osumaa yli `0.65` | `0.7323` (`havikki-ja-korvausopas.md#1`) | `kieltäytyi` |
+
+- **Siirto jatkoon (`Evals` ja `Harden`):** Kysymysjoukko `Q1`–`Q5`, tarkat lähdelainaukset ja tulokset säilytetään `Evals`-moduulin regressio- ja vertailupohjana; tietorajat, injektioriskit ja indeksointipuutteet on kirjattu tiedostoon [decisions.md](./decisions.md) (`ADR-010`) tietoturvamoduulia (`Harden`) varten.

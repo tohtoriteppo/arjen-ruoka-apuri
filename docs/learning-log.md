@@ -304,3 +304,42 @@ Ajettiin samat kolme tapausta eristetyllä seed-SQLite-testikannalla (`AgentSkil
   - `npm test` → **17/17 läpäisty** (6 testitiedostoa, ml. 4 uutta testiä ja `App.test.tsx`).
   - `npm run build` (`tsc -b && vite build`) → Onnistui.
   - Käyttäjän selainkokeilu (`http://localhost:5173/`): käyttäjä kokeili uutta *Kysy kotikokkioppaista* -näkymää selaimessa ja vahvisti sen toimivan.
+
+---
+
+## 2026-12-21 — `F5`: Elinkaari, käyttöoikeusrajaus ja arviointityökalu (`rag / permission-tests`, `AC-14`, `AC-15`)
+
+### 1. TDD-kierros (`0 €` valesovittimilla ja erillisillä `Path.GetTempPath()`-testi-indekseillä)
+- **RED:** Lisättiin `RagIndexStatus` ([RagModels.cs](../backend/Rag/RagModels.cs)), `MaxChars`/`OverlapChars`-parametrit sekä tynkä `GetIndexStatus()` ([SqliteVectorStore.cs](../backend/Rag/SqliteVectorStore.cs)), `requiredReader`-parametri (`AskAsync`, ei vielä välitetty eteenpäin [RagAnswerService.cs](../backend/Rag/RagAnswerService.cs):ssä), tynkä [RagEvaluationService.cs](../backend/Rag/RagEvaluationService.cs) ja 6 uutta testiä tiedostoon [RagLifecycleAndEvalTests.cs](../backend.Tests/RagLifecycleAndEvalTests.cs) → `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` epäonnistui odotetusti (`80 passed, 5 failed` — mm. luvattoman `"reseptisalaisuus"`-katkelman vuoto promptiin, pilkkoja-asetusten muutoksen huomiotta jättäminen sekä `NotImplementedException`).
+- **GREEN:** Toteutettiin:
+  - `max_chars`-, `overlap_chars`- ja ajotilametadata (`last_index_status`, `last_index_error`, `last_indexed_at_utc`) + `GetIndexStatus()` tiedostoon [SqliteVectorStore.cs](../backend/Rag/SqliteVectorStore.cs) (vanha `800/200`-indeksi päivittyy rikkoontumatta).
+  - Embedding-kutsu siirrettiin ennen vanhojen dokumenttien poistoa ja epäonnistunut indeksointi kirjataan tilaan `"failed"` ([RagRetrievalService.cs](../backend/Rag/RagRetrievalService.cs)).
+  - `requiredReader` välitetään `RagAnswerService.AskAsync` → `IRagRetriever.SearchAsync` -kutsuun ennen promptin rakennusta.
+  - [RagEvaluationService.cs](../backend/Rag/RagEvaluationService.cs) (`hit@k`, `recall@k` vain vastattaville `Q1`–`Q3`, vastaamattomat `Q4`–`Q5` erikseen) + CLI-komento `rag eval` tiedostossa [RagCliRunner.cs](../backend/Rag/RagCliRunner.cs).
+  - `dotnet build backend/ArjenRuokaApuri.Api.csproj --no-restore` → Onnistui (`0 Warning(s), 0 Error(s)`).
+  - `dotnet test backend.Tests/ArjenRuokaApuri.Tests.csproj --no-restore` → **85/85 läpäisty**.
+- **Rehellinen erottelu:** Valesovittimen testitulokset (`3/3`, `4/4`, `2/2`) todentavat vain arviointilogiikan, elinkaaren, virhetilan ja käyttöoikeussuodatuksen — **eivät** oikean `gemini-embedding-2-preview`-haun `hit@k`-lukuja. Oikea Free Tier `rag eval` -mittausajo odottaa käyttäjän lupaa.
+
+### 2. Hyväksytty Free Tier `rag eval` -mittaus (`Q1`–`Q5`)
+- **Komento:** `dotnet run --project backend/ArjenRuokaApuri.Api.csproj --no-build -- rag eval --index-dir backend/Data/rag-index --top-k 4 --min-score 0.65` (`gemini-embedding-2-preview` + `gemini-3.5-flash-lite`).
+- **Tulos:**
+  - **`hit@4`: `3/3`** (`Q1`: `1/1`, `0.8607`; `Q2`: `1/1`, `0.8424`; `Q3`: `2/2`, `0.8214`)
+  - **`recall@4`: `4/4`**
+  - **Vastaamattomat (`Q4`–`Q5`, erikseen):** **`2/2`** (`Q4`: `0` osumaa yli `0.65` → kieltäytyi; `Q5`: `2` osumaa yli `0.65`, `top=0.7323` → kieltäytyi)
+- Päivitetty tiedostoon [corpus.md](./corpus.md) (§5).
+
+### 3. Koko `F5`-ominaisuuden katselmointi (`review-and-audit`, `AC-12`–`AC-15`)
+
+| AC | Toteutuskohta | Todellinen havainto | Tila |
+| --- | --- | --- | --- |
+| **AC-12** | [MarkdownChunker.cs](../backend/Rag/MarkdownChunker.cs), [SqliteVectorStore.cs](../backend/Rag/SqliteVectorStore.cs), [RagRetrievalService.cs](../backend/Rag/RagRetrievalService.cs) | `RagRetrievalTests` (8/8 valesovittimella) + oikea `Q1`–`Q5`-hakukoe (`gemini-embedding-2-preview`): lähde, otsikkopolku, `ChunkId`, `score` ja alkuperäinen teksti palautuvat; valittava indeksihakemisto toimii. | `läpäisty` |
+| **AC-13** | [IRagAnswerGenerator.cs](../backend/Rag/IRagAnswerGenerator.cs), [RagAnswerService.cs](../backend/Rag/RagAnswerService.cs), [RagEndpoints.cs](../backend/Endpoints/RagEndpoints.cs), [SearchDocsTool.cs](../backend/Agent/Tools/SearchDocsTool.cs), [KitchenGuideSection.tsx](../frontend/src/components/KitchenGuideSection.tsx) | `RagGroundedAnswerTests` (9/9 valesovittimella) + `KitchenGuideSection.test.tsx` (4/4 Vitest) + oikea `Q1`–`Q5`-vastauskoe (`gemini-3.5-flash-lite`) + käyttäjän selainkokeilu ok. *(Avoimeksi jäi `MealAssistantAgent + search_docs` oikealla agentti-LLM:llä.)* | `läpäisty` *(suora polku; agentti-LLM erikseen avoinna)* |
+| **AC-14** | [RagEvaluationService.cs](../backend/Rag/RagEvaluationService.cs), [corpus.md](./corpus.md) | Virallinen `rag eval` (`hit@4 = 3/3`, `recall@4 = 4/4`, `Q4`–`Q5 = 2/2` erikseen) kirjattu tiedostoon `docs/corpus.md`. | `läpäisty` |
+| **AC-15** | [SqliteVectorStore.cs](../backend/Rag/SqliteVectorStore.cs), [RagRetrievalService.cs](../backend/Rag/RagRetrievalService.cs), [RagLifecycleAndEvalTests.cs](../backend.Tests/RagLifecycleAndEvalTests.cs) | Erillisellä testi-indeksillä (6/6 uutta testiä, `85/85` xUnit): muutos päivittyy, poistettu ei palaudu, pilkkoja-asetusmuutos nollaa indeksin, epäonnistunut indeksointi kirjautuu tilaan `"failed"` ilman puolitilaa ja `requiredReader` estää luvattoman katkelman pääsyn promptiin. Todellinen rajaus kirjattu `ADR-010`:een. | `läpäisty` |
+
+- **Virheluokittelu (haku vs. generointi vs. aineisto vs. puuttuva tarkistus):**
+  - *Haku:* `Q1`–`Q3` osuivat `100 %` (`hit@4 = 3/3`, `recall@4 = 4/4`); `Q4` jäi kynnyksen `0.65` alle (`0` osumaa).
+  - *Generointi:* `gemini-3.5-flash-lite` vastasi sanatarkasti viittein `[1]`–`[2]` ja kieltäytyi `Q5`:ssä kahdesta osuvasta katkelmasta huolimatta (`gemini-3.8-flash` aikakatkesi `120 s` kohdalla — vaihdettu `ADR-009`).
+  - *Aineisto:* kaikki 3 opasta ovat kuvitteellista harjoitusaineistoa; yksityisiä yhteiskäyttöaineistoja ei indeksoida ilman tunnistautumista.
+  - *Puuttuva tarkistus:* `MealAssistantAgent + search_docs` yhteiskäyttöä oikealla agentti-LLM:llä ei ole ajettu (`F4` käyttää `0 €` offline-sovitinta).
+- **Siirto `Evals`- ja `Harden`-moduuleihin:** Kirjattu tiedostoon [decisions.md](./decisions.md) (`ADR-010`) ja päivitetty päämäärittelyyn [spec.md](./spec.md).

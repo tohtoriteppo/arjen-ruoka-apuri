@@ -21,7 +21,12 @@ public sealed class ConfiguredRagRetriever(
             throw new InvalidOperationException("GEMINI_API_KEY puuttuu ympäristömuuttujista ja .env-tiedostosta.");
         }
 
-        var store = new SqliteVectorStore(indexDirectory, options.EmbeddingModel, options.Dimensions);
+        var store = new SqliteVectorStore(
+            indexDirectory,
+            options.EmbeddingModel,
+            options.Dimensions,
+            options.MaxChars,
+            options.OverlapChars);
         if (store.Count() == 0)
         {
             throw new InvalidOperationException("RAG-indeksi on tyhjä. Aja ensin indeksointi (rag index).");

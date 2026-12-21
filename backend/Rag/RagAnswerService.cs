@@ -6,6 +6,7 @@ public interface IRagAnswerService
         string question,
         int? topK = null,
         double? minScore = null,
+        string? requiredReader = null,
         CancellationToken ct = default);
 }
 
@@ -22,6 +23,7 @@ public sealed class RagAnswerService(
         string question,
         int? topK = null,
         double? minScore = null,
+        string? requiredReader = null,
         CancellationToken ct = default)
     {
         var cleanedQuestion = question?.Trim() ?? string.Empty;
@@ -45,7 +47,7 @@ public sealed class RagAnswerService(
             throw new ArgumentException("minScore-arvon täytyy olla välillä 0.0–1.0.", nameof(minScore));
         }
 
-        var hits = await retriever.SearchAsync(cleanedQuestion, topK, minScore, ct: ct);
+        var hits = await retriever.SearchAsync(cleanedQuestion, topK, minScore, requiredReader, ct);
         if (hits.Count == 0)
         {
             return new RagAnswerResponse(

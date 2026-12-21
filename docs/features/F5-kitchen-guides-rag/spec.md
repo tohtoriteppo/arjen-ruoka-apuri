@@ -1,6 +1,6 @@
 # F5 — Kotikokin oppaiden RAG-haku ja lähdeviitteet
 
-- **Tila:** Hyväksytty — odottaa toteutusta
+- **Tila:** Toteutettu ja katselmoitu (Moduuli 3; paikallinen 2 hengen harjoitusaineisto)
 - **Liittyvät AC-tunnisteet:** `AC-12`, `AC-13`, `AC-14`, `AC-15`
 
 ## 1. Tavoite

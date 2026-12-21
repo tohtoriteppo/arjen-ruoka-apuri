@@ -39,6 +39,19 @@ public sealed record RagIndexStats(
     int TotalChunks);
 
 /// <summary>
+/// Indeksin tallennettu metatieto ja viimeisimmän indeksointiajon tila.
+/// </summary>
+public sealed record RagIndexStatus(
+    string Status,
+    string? LastError,
+    DateTime? LastIndexedAtUtc,
+    string EmbeddingModel,
+    int Dimensions,
+    int MaxChars,
+    int OverlapChars,
+    int TotalChunks);
+
+/// <summary>
 /// RAG-pilkkomisen, embeddingin ja vektorihaun asetukset.
 /// </summary>
 public sealed record RagOptions(

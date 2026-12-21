@@ -13,7 +13,9 @@ public sealed class SqliteVectorStore
     public SqliteVectorStore(
         string indexDirectory,
         string embeddingModel,
-        int dimensions)
+        int dimensions,
+        int maxChars = 800,
+        int overlapChars = 200)
     {
         if (string.IsNullOrWhiteSpace(indexDirectory))
         {
@@ -30,9 +32,16 @@ public sealed class SqliteVectorStore
             throw new ArgumentOutOfRangeException(nameof(dimensions), "Ulottuvuuksien määrän on oltava positiivinen.");
         }
 
+        if (maxChars <= overlapChars || overlapChars < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxChars), "Pilkkomisasetukset ovat virheelliset (maxChars > overlapChars >= 0).");
+        }
+
         IndexDirectory = Path.GetFullPath(indexDirectory);
         EmbeddingModel = embeddingModel;
         Dimensions = dimensions;
+        MaxChars = maxChars;
+        OverlapChars = overlapChars;
 
         Directory.CreateDirectory(IndexDirectory);
         _connectionString = new SqliteConnectionStringBuilder
@@ -47,6 +56,68 @@ public sealed class SqliteVectorStore
     public string IndexDirectory { get; }
     public string EmbeddingModel { get; }
     public int Dimensions { get; }
+    public int MaxChars { get; }
+    public int OverlapChars { get; }
+
+    public RagIndexStatus GetIndexStatus()
+    {
+        using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction();
+
+        var status = ReadMetadata(conn, tx, "last_index_status") ?? "empty";
+        var lastError = ReadMetadata(conn, tx, "last_index_error");
+        if (string.IsNullOrEmpty(lastError))
+        {
+            lastError = null;
+        }
+
+        DateTime? lastIndexedAtUtc = null;
+        var rawTimestamp = ReadMetadata(conn, tx, "last_indexed_at_utc");
+        if (!string.IsNullOrWhiteSpace(rawTimestamp) &&
+            DateTime.TryParse(rawTimestamp, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedTs))
+        {
+            lastIndexedAtUtc = parsedTs;
+        }
+
+        var model = ReadMetadata(conn, tx, "embedding_model") ?? EmbeddingModel;
+        var dims = int.TryParse(ReadMetadata(conn, tx, "dimensions"), CultureInfo.InvariantCulture, out var parsedDims)
+            ? parsedDims
+            : Dimensions;
+        var maxChars = int.TryParse(ReadMetadata(conn, tx, "max_chars"), CultureInfo.InvariantCulture, out var parsedMax)
+            ? parsedMax
+            : MaxChars;
+        var overlapChars = int.TryParse(ReadMetadata(conn, tx, "overlap_chars"), CultureInfo.InvariantCulture, out var parsedOverlap)
+            ? parsedOverlap
+            : OverlapChars;
+
+        using var countCmd = conn.CreateCommand();
+        countCmd.Transaction = tx;
+        countCmd.CommandText = "SELECT COUNT(*) FROM Chunks;";
+        var totalChunks = Convert.ToInt32(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+
+        return new RagIndexStatus(status, lastError, lastIndexedAtUtc, model, dims, maxChars, overlapChars, totalChunks);
+    }
+
+    public void RecordIndexSuccess(DateTime timestampUtc)
+    {
+        using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction();
+        WriteMetadata(conn, tx);
+        UpsertMeta(conn, tx, "last_index_status", "ok");
+        UpsertMeta(conn, tx, "last_index_error", string.Empty);
+        UpsertMeta(conn, tx, "last_indexed_at_utc", timestampUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        tx.Commit();
+    }
+
+    public void RecordIndexFailure(string errorMessage, DateTime timestampUtc)
+    {
+        using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction();
+        UpsertMeta(conn, tx, "last_index_status", "failed");
+        UpsertMeta(conn, tx, "last_index_error", errorMessage ?? "Tuntematon indeksointivirhe.");
+        UpsertMeta(conn, tx, "last_indexed_at_utc", timestampUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        tx.Commit();
+    }
 
     public IReadOnlyDictionary<string, string> GetDocumentHashes()
     {
@@ -220,6 +291,8 @@ public sealed class SqliteVectorStore
         cmd.CommandText = "DELETE FROM Chunks;";
         cmd.ExecuteNonQuery();
         WriteMetadata(conn, tx);
+        UpsertMeta(conn, tx, "last_index_status", "empty");
+        UpsertMeta(conn, tx, "last_index_error", string.Empty);
         tx.Commit();
     }
 
@@ -259,16 +332,27 @@ public sealed class SqliteVectorStore
 
         var existingModel = ReadMetadata(conn, tx, "embedding_model");
         var existingDims = ReadMetadata(conn, tx, "dimensions");
+        var existingMaxChars = ReadMetadata(conn, tx, "max_chars");
+        var existingOverlapChars = ReadMetadata(conn, tx, "overlap_chars");
         var expectedDims = Dimensions.ToString(CultureInfo.InvariantCulture);
+        var expectedMaxChars = MaxChars.ToString(CultureInfo.InvariantCulture);
+        var expectedOverlapChars = OverlapChars.ToString(CultureInfo.InvariantCulture);
 
-        if (existingModel is not null &&
-            (existingModel != EmbeddingModel || existingDims != expectedDims))
+        var modelChanged = existingModel is not null &&
+            (existingModel != EmbeddingModel || existingDims != expectedDims);
+        var chunkerChanged =
+            (existingMaxChars is not null && existingMaxChars != expectedMaxChars) ||
+            (existingOverlapChars is not null && existingOverlapChars != expectedOverlapChars);
+
+        if (modelChanged || chunkerChanged)
         {
-            // Eri embedding-mallin tai ulottuvuuden vektorit eivät ole vertailukelpoisia: aloitetaan puhtaalta pöydältä.
+            // Eri embedding-mallin, ulottuvuuden tai pilkkomisasetusten vektorit eivät ole vertailukelpoisia: aloitetaan puhtaalta pöydältä.
             using var clearCmd = conn.CreateCommand();
             clearCmd.Transaction = tx;
             clearCmd.CommandText = "DELETE FROM Chunks;";
             clearCmd.ExecuteNonQuery();
+            UpsertMeta(conn, tx, "last_index_status", "empty");
+            UpsertMeta(conn, tx, "last_index_error", string.Empty);
         }
 
         WriteMetadata(conn, tx);
@@ -288,6 +372,8 @@ public sealed class SqliteVectorStore
     {
         UpsertMeta(conn, tx, "embedding_model", EmbeddingModel);
         UpsertMeta(conn, tx, "dimensions", Dimensions.ToString(CultureInfo.InvariantCulture));
+        UpsertMeta(conn, tx, "max_chars", MaxChars.ToString(CultureInfo.InvariantCulture));
+        UpsertMeta(conn, tx, "overlap_chars", OverlapChars.ToString(CultureInfo.InvariantCulture));
     }
 
     private static void UpsertMeta(SqliteConnection conn, SqliteTransaction tx, string key, string value)

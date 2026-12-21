@@ -22,7 +22,7 @@ public static class RagEndpoints
                     request.Question ?? string.Empty,
                     request.TopK,
                     request.MinScore,
-                    ct);
+                    ct: ct);
                 return Results.Ok(response);
             }
             catch (ArgumentException ex)

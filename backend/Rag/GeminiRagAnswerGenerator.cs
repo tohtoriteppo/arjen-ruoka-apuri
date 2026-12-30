@@ -6,7 +6,7 @@ namespace ArjenRuokaApuri.Api.Rag;
 /// <summary>
 /// Gemini API -pohjainen vastausgeneraattori lähdeperusteiseen RAG-vastaukseen.
 /// </summary>
-public sealed class GeminiRagAnswerGenerator : IRagAnswerGenerator
+public sealed class GeminiRagAnswerGenerator : IRagAnswerGenerator, IRagUsageProvider
 {
     private readonly HttpClient _httpClient;
     private readonly Func<string?> _apiKeyProvider;
@@ -38,12 +38,14 @@ public sealed class GeminiRagAnswerGenerator : IRagAnswerGenerator
 
     public string Mode => "gemini";
     public string ModelName { get; }
+    public RagTokenUsage? LastUsage { get; private set; }
 
     public async Task<string> GenerateAnswerAsync(
         string systemPrompt,
         string userPrompt,
         CancellationToken ct = default)
     {
+        LastUsage = null;
         var apiKey = _apiKeyProvider();
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -91,6 +93,16 @@ public sealed class GeminiRagAnswerGenerator : IRagAnswerGenerator
             }
 
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            LastUsage = null;
+            if (doc.RootElement.TryGetProperty("usageMetadata", out var usageEl)
+                && usageEl.ValueKind == JsonValueKind.Object)
+            {
+                var promptTokens = usageEl.TryGetProperty("promptTokenCount", out var pEl) && pEl.TryGetInt32(out var p) ? p : 0;
+                var candidateTokens = usageEl.TryGetProperty("candidatesTokenCount", out var cEl) && cEl.TryGetInt32(out var c) ? c : 0;
+                var totalTokens = usageEl.TryGetProperty("totalTokenCount", out var tEl) && tEl.TryGetInt32(out var t) ? t : promptTokens + candidateTokens;
+                LastUsage = new RagTokenUsage(promptTokens, candidateTokens, totalTokens);
+            }
+
             if (!doc.RootElement.TryGetProperty("candidates", out var candidates) ||
                 candidates.ValueKind != JsonValueKind.Array ||
                 candidates.GetArrayLength() == 0)

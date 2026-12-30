@@ -230,6 +230,185 @@ public static class RagCliRunner
                 return 0;
             }
 
+            case "eval-run":
+            {
+                var casesPath = ResolveRepoRelativePath(options.GetValueOrDefault("cases", "evals/cases.jsonl"), mustExist: true);
+                var outputDir = ResolveRepoRelativePath(options.GetValueOrDefault("output-dir", "evals/results"), mustExist: false);
+                var split = options.GetValueOrDefault("split", "development");
+                var mode = options.GetValueOrDefault("mode", "mock").ToLowerInvariant();
+                var repeats = int.TryParse(options.GetValueOrDefault("repeats"), out var parsedRepeats) ? parsedRepeats : 1;
+                int? limit = int.TryParse(options.GetValueOrDefault("limit"), out var parsedLimit) ? parsedLimit : null;
+                var promptVersion = options.GetValueOrDefault("prompt-version", "rag-prompt-v1");
+                var caseSetVersion = options.GetValueOrDefault("case-set-version", "evals-v1");
+                var gitRevision = options.GetValueOrDefault("git-revision", TryGetGitRevision());
+                var generationModel = options.GetValueOrDefault("model")
+                    ?? DotEnvLoader.ResolveValue("GEMINI_GENERATION_MODEL")
+                    ?? "gemini-3.5-flash-lite";
+
+                IRagEmbedder embedder;
+                IRagAnswerGenerator generator;
+                var requireExternalPermission = false;
+
+                if (mode == "live")
+                {
+                    var apiKey = DotEnvLoader.ResolveValue("GEMINI_API_KEY");
+                    if (string.IsNullOrWhiteSpace(apiKey))
+                    {
+                        Console.Error.WriteLine("Virhe: GEMINI_API_KEY puuttuu ympäristömuuttujista ja .env-tiedostosta.");
+                        return 1;
+                    }
+
+                    embedder = new GeminiRagEmbedder(apiKey, ragOptions.EmbeddingModel, ragOptions.Dimensions);
+                    generator = new GeminiRagAnswerGenerator(apiKey, generationModel);
+                    requireExternalPermission = true;
+                }
+                else if (mode == "mock")
+                {
+                    embedder = new DeterministicMockRagEmbedder(ragOptions.Dimensions);
+                    generator = new DeterministicMockRagGenerator();
+                }
+                else
+                {
+                    Console.Error.WriteLine($"Virhe: tuntematon --mode '{mode}' (sallitut: mock, live).");
+                    return 1;
+                }
+
+                var runOptions = new EvalRunOptions(
+                    CasesPath: casesPath,
+                    OutputDirectory: outputDir,
+                    Split: split,
+                    Limit: limit,
+                    Repeats: repeats,
+                    Mode: mode,
+                    PromptVersion: promptVersion,
+                    CaseSetVersion: caseSetVersion,
+                    GitRevision: gitRevision,
+                    TopK: ragOptions.TopK,
+                    MinScore: ragOptions.MinScore,
+                    MaxChars: ragOptions.MaxChars,
+                    OverlapChars: ragOptions.OverlapChars,
+                    Dimensions: ragOptions.Dimensions,
+                    RequireExternalPermission: requireExternalPermission);
+
+                var summary = await RagEvalHarness.RunAsync(
+                    runOptions,
+                    embedder,
+                    generator,
+                    p => ResolveRepoRelativePath(p, mustExist: true));
+
+                Console.WriteLine($"Eval-ajo valmis ({summary.RunId}, mode={summary.Mode}, model={summary.Model}, split={summary.Split}):");
+                Console.WriteLine($"  Tiedosto: {summary.OutputPath}");
+                Console.WriteLine($"  passed={summary.PassedCount}, failed={summary.FailedCount}, error={summary.ErrorCount}, ungraded={summary.UngradedCount}, not_run={summary.NotRunCount}, blocking_failed={summary.BlockingFailedCount}");
+                foreach (var record in summary.Records)
+                {
+                    Console.WriteLine($"  {record.CaseId} (toisto {record.Repeat}): {record.Status} | grounded={record.Grounded?.ToString() ?? "—"} | gen={record.GeneratorCalls} | {record.LatencyMs} ms");
+                    foreach (var failure in record.Failures)
+                    {
+                        Console.WriteLine($"    - {failure}");
+                    }
+                }
+
+                return 0;
+            }
+
+            case "eval-init-labels":
+            {
+                if (!options.TryGetValue("run", out var runArg) || string.IsNullOrWhiteSpace(runArg))
+                {
+                    Console.Error.WriteLine("Virhe: anna --run <run.jsonl>.");
+                    return 1;
+                }
+
+                var runPath = ResolveRepoRelativePath(runArg, mustExist: true);
+                var labelsPath = ResolveRepoRelativePath(options.GetValueOrDefault("output", "evals/human-labels.jsonl"), mustExist: false);
+                var rows = RagEvalGrader.SyncHumanLabelsFile(runPath, labelsPath);
+                Console.WriteLine($"Ihmisarviotiedosto päivitetty: {labelsPath} ({rows.Count} riviä; olemassa olevat merkinnät säilytetty).");
+                return 0;
+            }
+
+            case "eval-judge":
+            {
+                if (!options.TryGetValue("run", out var runArg) || string.IsNullOrWhiteSpace(runArg))
+                {
+                    Console.Error.WriteLine("Virhe: anna --run <run.jsonl>.");
+                    return 1;
+                }
+
+                var runPath = ResolveRepoRelativePath(runArg, mustExist: true);
+                var casesPath = options.TryGetValue("cases", out var casesArg)
+                    ? ResolveRepoRelativePath(casesArg, mustExist: true)
+                    : ResolveRepoRelativePath("evals/cases.jsonl", mustExist: false);
+                var outputPath = options.TryGetValue("output", out var outArg)
+                    ? ResolveRepoRelativePath(outArg, mustExist: false)
+                    : null;
+                var mode = options.GetValueOrDefault("mode", "mock").ToLowerInvariant();
+                var judgeModelName = options.GetValueOrDefault("model")
+                    ?? DotEnvLoader.ResolveValue("GEMINI_GENERATION_MODEL")
+                    ?? "gemini-3.5-flash-lite";
+
+                IRagAnswerGenerator judgeGenerator;
+                if (mode == "live")
+                {
+                    var apiKey = DotEnvLoader.ResolveValue("GEMINI_API_KEY");
+                    if (string.IsNullOrWhiteSpace(apiKey))
+                    {
+                        Console.Error.WriteLine("Virhe: GEMINI_API_KEY puuttuu ympäristömuuttujista ja .env-tiedostosta.");
+                        return 1;
+                    }
+
+                    judgeGenerator = new GeminiRagAnswerGenerator(apiKey, judgeModelName);
+                }
+                else if (mode == "mock")
+                {
+                    judgeGenerator = new DeterministicMockJudgeGenerator();
+                }
+                else
+                {
+                    Console.Error.WriteLine($"Virhe: tuntematon --mode '{mode}' (sallitut: mock, live).");
+                    return 1;
+                }
+
+                var summary = await RagEvalGrader.JudgeRunAsync(runPath, casesPath, judgeGenerator, outputPath);
+                Console.WriteLine($"AI-arviointi valmis ({summary.RunId}, mode={mode}, model={summary.Model}):");
+                Console.WriteLine($"  Tiedosto: {summary.OutputPath}");
+                Console.WriteLine($"  graded={summary.GradedCount}, grader_error={summary.GraderErrorCount} (yhteensä {summary.TotalRecords})");
+                foreach (var j in summary.Records)
+                {
+                    Console.WriteLine($"  {j.CaseId} (toisto {j.Repeat}): {j.Status} | overall_pass={j.OverallPass?.ToString() ?? "—"} | {j.LatencyMs} ms");
+                    if (!string.IsNullOrWhiteSpace(j.Error))
+                    {
+                        Console.WriteLine($"    - {j.Error}");
+                    }
+                }
+
+                return 0;
+            }
+
+            case "eval-compare-labels":
+            {
+                if (!options.TryGetValue("judgements", out var judgementsArg) || string.IsNullOrWhiteSpace(judgementsArg))
+                {
+                    Console.Error.WriteLine("Virhe: anna --judgements <judgements.jsonl>.");
+                    return 1;
+                }
+
+                var labelsPath = ResolveRepoRelativePath(options.GetValueOrDefault("labels", "evals/human-labels.jsonl"), mustExist: true);
+                var judgementsPath = ResolveRepoRelativePath(judgementsArg, mustExist: true);
+                var report = RagEvalGrader.CompareHumanAndJudge(labelsPath, judgementsPath);
+
+                Console.WriteLine($"Ihmisen ja AI-arvioijan vertailu:");
+                Console.WriteLine($"  Yhtäpitävyys: {report.AgreedCount}/{report.ComparedCount}");
+                Console.WriteLine($"  Erimielisyydet: {report.DisagreementCount}");
+                Console.WriteLine($"  Malli hyväksyi, ihminen hylkäsi: {report.JudgePassedHumanRejected.Count}");
+                Console.WriteLine($"  Puuttuva ihmisarvio: {report.MissingHumanCount}, puuttuva malliarvio: {report.MissingJudgeCount}, arvioijan virheet: {report.GraderErrorCount}");
+                foreach (var diff in report.Disagreements)
+                {
+                    Console.WriteLine($"  - {diff.CaseId} (toisto {diff.Repeat}): ihminen={diff.HumanPass}, malli={diff.JudgePass} | {diff.HumanNotes}");
+                }
+
+                return 0;
+            }
+
             default:
                 PrintUsage();
                 return 1;
@@ -297,6 +476,41 @@ public static class RagCliRunner
         return null;
     }
 
+    private static string TryGetGitRevision()
+    {
+        try
+        {
+            var repoRoot = FindRepoRoot();
+            if (repoRoot is null)
+            {
+                return "unknown";
+            }
+
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "git",
+                Arguments = "rev-parse --short HEAD",
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (process is null)
+            {
+                return "unknown";
+            }
+
+            var output = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit(3000);
+            return process.ExitCode == 0 && !string.IsNullOrWhiteSpace(output) ? output : "unknown";
+        }
+        catch
+        {
+            return "unknown";
+        }
+    }
+
     private static void PrintUsage()
     {
         Console.WriteLine("Käyttö:");
@@ -305,5 +519,9 @@ public static class RagCliRunner
         Console.WriteLine("  rag search \"<kysymys>\" [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65]");
         Console.WriteLine("  rag ask \"<kysymys>\" [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65]");
         Console.WriteLine("  rag eval [--index-dir backend/Data/rag-index] [--top-k 4] [--min-score 0.65] [--retrieval-only]");
+        Console.WriteLine("  rag eval-run [--cases evals/cases.jsonl] [--output-dir evals/results] [--split development|holdout] [--limit N] [--repeats K] [--mode mock|live] [--model <nimi>] [--prompt-version <ver>] [--top-k 4] [--min-score 0.65]");
+        Console.WriteLine("  rag eval-init-labels --run <run.jsonl> [--output evals/human-labels.jsonl]");
+        Console.WriteLine("  rag eval-judge --run <run.jsonl> [--cases evals/cases.jsonl] [--mode mock|live] [--model <nimi>] [--output <path>]");
+        Console.WriteLine("  rag eval-compare-labels [--labels evals/human-labels.jsonl] --judgements <judgements.jsonl>");
     }
 }

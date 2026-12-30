@@ -10,3 +10,7 @@ backend/Data/rag-index/
 .vs/
 .env
 .env.local
+.env.*
+!.env.example
+*.pem
+*.key

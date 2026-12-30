@@ -359,3 +359,57 @@ Tämä on erillinen oppimisportfolion työnäyte vieraasta koodikannasta — **S
   - Työnäytteen oma katselmointi- ja päätösloki: `c:\Users\sotil\Documents\suroi\docs\learning-log.md`
 - **Riippumaton katselmointi (`brownfield / cold-review`):** Toteutettiin tuoreella, lukuoikeudella toimineella `research`-aliagentilla (`77d81742-04a5-46e3-a73b-aa10a248edbd`) ilman kirjoittajan keskustelutaustaa. Korjattiin lähteillä varmennetut virheet (`E-1`–`E-4`, `M-1`–`M-5`, `docs/protocol.md` `D-1`) ja jätettiin 8 tuotepäätöstä (`OD-1`–`OD-8`) omistajalle.
 - **Varmennuksen rajaus:** Vain staattinen koodi-, linkki- ja polkutarkistus; pelitestejä tai buildeja ei ajettu. Säilytetty mahdolliseen RDD-jatkoon.
+
+---
+
+## 2026-12-30 — Moduuli 7: Uhkamalli ja paikallinen salaisuustarkistus (`harden / threat-model`)
+
+- **Kohde ja rajaus ([decisions.md](./decisions.md), `ADR-011`):** Oma sovellus Arjen ruoka-apuri (`c:\Users\sotil\Documents\arjen-ruoka-apuri`), paikallinen 2 hengen kotitaloussovellus ilman käyttäjätilejä tai kirjautumista (ei keksittyjä komponentteja).
+- **Uhkamalli ([threat-model.md](./threat-model.md)):** Kuvattu todelliset tietovirrat (`Selain ↔ .NET API ↔ SQLite / RAG / OfflineAgentLlmClient → Gemini API`), luottamusrajat, suojattavat tiedot ja vaikutuksen mukaan järjestetty OWASP-uhkataulukko (`T1`–`T7`). Keskeiset näkyvät puutteet siirretty seuraaviin askeliin:
+  - `T3`: `POST /api/rag/ask` ja `SearchDocsTool` jättävät `requiredReader`-parametrin `null`:ksi *(Askel 2 `authorization`)*.
+  - `T2` / `T5`: epäsuora prompt-injektio, vihamielinen valemalli agenttityökaluille ja operaattorikohtainen kulutuskatto *(Askel 3 `injection`)*.
+  - `T4`: peruuttamattoman toiminnon hyväksyntävirta kuvitteellisella testitoiminnolla *(Askel 4 `approval`)*.
+- **Peitetty salaisuustarkistus (omistajan ajama PowerShell-tarkistus, ei `gitleaks`:ia koneella):**
+  - Tarkistettu: `git ls-files`, `main`-haaran `12` committia (`git log --all -p`) ja `frontend/dist`.
+  - Havainto: `2` vaaratonta paikkamerkkiosumaa mallipohjassa `.env.example` / commit `2378079` (`your-gemini-api-key-here`); **`0` oikeaa avainta** — avaimen vaihtoa ei tarvita.
+  - Rajaus: ei kata ulkoisia pilvipalveluja tai tulevia `frontend/dist`-koonnoksia ilman uutta tarkistusta.
+- **Hyväksytty `.gitignore`-korjaus:** Lisätty `.env.*`, `!.env.example`, `*.pem` ja `*.key` tiedostoon [.gitignore](../.gitignore) ja varmennettu `git check-ignore`-komennolla.
+- **Lisätarkistus (`gitleaks`):** Omistaja asensi `gitleaks`-työkalun ja ajoi `gitleaks detect --redact --no-banner` (`2026-12-30`) → **`no leaks found`**.
+
+---
+
+## 2026-12-30 — Moduuli 7: Paikalliset tietorajat ja `DefaultReader`-pakotus (`harden / authorization`)
+
+- **Päätös ([decisions.md](./decisions.md), `ADR-012`):** Ei keksittyä kirjautumista paikalliseen 2 hengen sovellukseen; korjattiin todellinen `T3`-aukko pakottamalla palvelinpuolen `RagOptions.DefaultReader` (`"Paikalliset käyttäjät (2 hengen kotitalous)"`) sekä reitillä `POST /api/rag/ask` ([RagEndpoints.cs](../backend/Endpoints/RagEndpoints.cs)) että työkalussa [SearchDocsTool.cs](../backend/Agent/Tools/SearchDocsTool.cs).
+- **TDD (RED → GREEN, [AuthorizationBoundaryTests.cs](../backend.Tests/AuthorizationBoundaryTests.cs)):**
+  - RED: `dotnet test --no-restore --filter AuthorizationBoundaryTests` → `2` epäonnistui, `2` läpäisi (`ZEBRA-999` vuoti `SearchDocsTool`:sta ja `POST /api/rag/ask` palautti `grounded=True`).
+  - GREEN: lisättiin `RagOptions.DefaultReader` ja palvelinpuolen välitys → `dotnet build --no-restore` (`0 Warning(s), 0 Error(s)`), `dotnet test --no-restore` → **`101/101` läpäisty** *(ensimmäinen koko paketin ajo nappasi kysymyksen kaiun koko JSON-rungossa; testi tarkennettiin tarkistamaan `answer`- ja `sources`-kentät)*.
+- **Eristetty negatiivisen testin tarkistuskoe (tilapäinen `git worktree`, `env_exists=False`, `db_files=0`):**
+  - `requiredReader: null` → `NEG_EXIT_CODE=1` (`2` epäonnistui, `2` läpäisi: `ZEBRA-999` vuoti molemmissa kieltävissä testeissä).
+  - `DefaultReader` palautettu (`--no-incremental`) → `POS_EXIT_CODE=0` (**`4/4` läpäisty**).
+  - Worktree poistettu siististi (`git worktree list` näyttää vain päärepon).
+
+---
+
+## 2026-12-30 — Moduuli 7: Prompt injection, työkalurajat ja kulutuskatot (`harden / injection`)
+
+- **Toteutetut lisärajat:**
+  - [OperatorDailyQuota.cs](../backend/Services/OperatorDailyQuota.cs): säieturvallinen UTC-päiväkohtainen muistilaskuri (`100` RAG / `100` agentti) kytketty tiedostoihin [Program.cs](../backend/Program.cs), [RagEndpoints.cs](../backend/Endpoints/RagEndpoints.cs) ja [AgentEndpoints.cs](../backend/Endpoints/AgentEndpoints.cs) (`429 Too Many Requests` ennen mallikutsua).
+  - [MealAssistantAgent.cs](../backend/Agent/MealAssistantAgent.cs): `BuildSystemPrompt()` merkitsee `SavedMeals`-muistiinpanot ja `search_docs`-katkelmat epäluotetuksi dataksi.
+- **TDD (RED → GREEN, [PromptInjectionSecurityTests.cs](../backend.Tests/PromptInjectionSecurityTests.cs)):**
+  - RED: `dotnet test --no-restore --filter PromptInjectionSecurityTests` → käännösvirhe (`OperatorQuotaOptions` / `IOperatorDailyQuota` puuttuivat).
+  - GREEN: `dotnet build --no-restore` (`0 Warning(s), 0 Error(s)`), `dotnet test --no-restore` → **`106/106` läpäisty** *(ensimmäinen koko ajo osoitti, että sallitussa testidokumentissa ollut sana `ZEBRA-999` sai sen osumaan omaan hakuunsa; sallitun dokumentin injektioteksti muutettiin viittaamaan rajoitettuun oppaaseen ilman salaista koodia, jotta `admin-only`-suodatus todentui puhtaasti)*.
+- **Erottelu ja jäljelle jäävät riskit:** 5 uutta testiä ajettiin vihamielisellä **valemallilla** (`0 €`), eivätkä ne korvaa oikeaa malliajoa (`rag-adv-01` `2/2` on aiempi oikea RAG-mittaus; agentti on yhä offline-tilassa). Päiväkohtainen muistilaskuri nollautuu uudelleenkäynnistyksessä, ja sallitun datan sisällön toistaminen vastauksessa jää osin järjestelmäohjeen varaan.
+
+---
+
+## 2026-12-30 — Moduuli 7: Ihmisen hyväksyntä peruuttamattomille toimille (`harden / approval`)
+
+- **Toteutus (vain kuvitteellisella testidatalla, ei oikeita viestejä/maksuja/oikean datan poistoa):**
+  - [PendingAction.cs](../backend/Models/PendingAction.cs), [PendingActionService.cs](../backend/Services/PendingActionService.cs), [PendingActionEndpoints.cs](../backend/Endpoints/PendingActionEndpoints.cs), [AppDbContext.cs](../backend/Data/AppDbContext.cs), [DatabaseInitializer.cs](../backend/Data/DatabaseInitializer.cs) (`PRAGMA journal_mode=WAL` + `CREATE TABLE IF NOT EXISTS PendingActions`) ja [Program.cs](../backend/Program.cs).
+  - Paikallinen `delete_saved_meal`: SHA-256 `ContentHash`, `ExpiresAtUtc` (`15 min`), `IdempotencyKey` ja atominen SQLite-lunastus (`IsolationLevel.Serializable` + ehdollinen `UPDATE ... WHERE Status = 'pending' AND ContentHash = $expectedHash AND ExpiresAtUtc > $nowText` samassa transaktiossa poiston kanssa).
+  - Ulkoinen testisovitin (`InMemoryMockExternalActionAdapter`): kaksi erillistä transaktiota (`pending → executing` → ulkoinen kutsu transaktion ulkopuolella → `completed`) sekä `reconcile`-selvitys epäselvän tuloksen varalle.
+- **TDD (RED → GREEN, [PendingActionApprovalTests.cs](../backend.Tests/PendingActionApprovalTests.cs)):**
+  - RED: käännösvirhe (`IExternalActionAdapter`, `IPendingActionTestHook` puuttuivat).
+  - GREEN: `dotnet build --no-restore` (`0 Warning(s), 0 Error(s)`), `dotnet test --no-restore` → **`112/112` läpäisty** (hylkäys, vanheneminen, muuttunut sisältö/väärä hash, rinnakkainen `Task.WhenAll`-kaksoishyväksyntä, katkos ulkoisen kutsun ja tilakirjauksen välissä + `reconcile`, E2E-virta tallennetun tilan tarkistuksineen).
+- **Avoimet riskit:** Oikean ulkoisen palvelun uusintarajoja ei ole testattu (vain muistisovitin), `v1` `DELETE /api/meals/{id}` on säilytetty yhteensopivuuden vuoksi ja monikäyttäjätilassa hyväksyjäoikeus vaatii istuntotunnistuksen (`ADR-012`).

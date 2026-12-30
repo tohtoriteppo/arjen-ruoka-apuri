@@ -6,11 +6,13 @@ namespace ArjenRuokaApuri.Api.Agent.Tools;
 /// <summary>
 /// Lukeva agenttityökalu kotikokkioppaiden RAG-hakuun ja numeroitujen lähdekohtien palauttamiseen.
 /// </summary>
-public sealed class SearchDocsTool(IRagRetriever retriever) : IAgentTool
+public sealed class SearchDocsTool(IRagRetriever retriever, RagOptions? options = null) : IAgentTool
 {
     private const int MaxQueryLength = 300;
     private const int DefaultTopK = 4;
     private const int MaxTopK = 8;
+
+    private readonly string _defaultReader = options?.DefaultReader ?? new RagOptions().DefaultReader;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -57,7 +59,7 @@ public sealed class SearchDocsTool(IRagRetriever retriever) : IAgentTool
         IReadOnlyList<RagSearchHit> hits;
         try
         {
-            hits = await retriever.SearchAsync(query, topK, ct: ct);
+            hits = await retriever.SearchAsync(query, topK, requiredReader: _defaultReader, ct: ct);
         }
         catch (ArgumentException ex)
         {

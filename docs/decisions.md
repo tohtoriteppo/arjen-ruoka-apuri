@@ -65,3 +65,18 @@ Tämä tiedosto kirjaa keskeiset arkkitehtuuri- ja rajauspäätökset perustelui
   3. **Salaisuudet ja API-suojaus:** `.env` (`.gitignore`) + `x-goog-api-key`-otsake ilman lokitusta suojaavat paikallisen ajon; pilveen siirryttäessä tarvitaan salaisuusholvi (esim. Azure Key Vault) sekä pyyntörajoitus (rate limiting) reitille `POST /api/rag/ask`.
   4. **Indeksoinnin atomisuus ja tilavaroitus:** usean dokumentin `UpsertDocument`/`RemoveDocument`-kutsuja ei ole vielä kääritty yhteen koko ajon transaktioon, eikä `POST /api/rag/ask` näytä käyttäjälle varoitusta jos `last_index_status == "failed"` → *korjausehdotus:* lisätään koko ajon transaktio/varjotaulun vaihto sekä palautetaan `indexStatus`-varoitus API-vastaukseen.
   5. **Agentin + `search_docs`:n oikea malliajo (`Evals`):** `MealAssistantAgent` käyttää vielä `0 €` `OfflineAgentLlmClient`-sovitinta; yhteiskäyttö oikealla agentti-LLM:llä siirretään `Evals`-moduulin testattavaksi.
+
+## ADR-011: Moduuli 7 (`harden`) kohde ja paikallinen 2 hengen tietoturvarajaus
+
+- **Päätös:** Suoritetaan koko Moduuli 7 (`harden`: `threat-model`, `authorization`, `injection`, `approval`) omaan **Arjen ruoka-apuri** -sovellukseen (`c:\Users\sotil\Documents\arjen-ruoka-apuri`, ei erillistä `agent-example`-kloonia).
+- **Käyttömalli ja rajaus:** Sovellus on paikallinen 2 hengen kotitaloussovellus ilman käyttäjätilejä tai kirjautumista (`ADR-006`, `ADR-010`). Kirjautumisjärjestelmää ei lisätä vain harjoituksen vuoksi; sen sijaan todennetaan todelliset paikalliset rajat:
+  - **`authorization`:** pakotetaan palvelinpuolen `requiredReader`-oletussuodatus `POST /api/rag/ask`-reitillä ja `SearchDocsTool`-työkalussa (nykyään molemmat jättävät sen `null`:ksi) ja testataan eristetyllä rajoitetulla testidokumentilla.
+  - **`injection`:** lisätään epäsuoran prompt-injektion ja vihamielisen valemallin testit agentin työkaluille sekä operaattorikohtainen kulutuskatto.
+  - **`approval`:** toteutetaan turvallinen, kuvitteellisella datalla toimiva odottava hyväksyntätoiminto ilman oikeita ulkoisia vaikutuksia.
+- **Perustelu:** Vastaa sovelluksen todellista rakennetta (ei keksittyjä komponentteja) ja korjaa aidot [threat-model.md](./threat-model.md)-asiakirjassa tunnistetut aukot (`T2`, `T3`, `T4`, `T5`).
+
+## ADR-012: Palvelinpuolen `DefaultReader`-pakotus paikallisessa 2 hengen sovelluksessa (`harden / authorization`)
+
+- **Päätös:** Lisätään `RagOptions.DefaultReader = "Paikalliset käyttäjät (2 hengen kotitalous)"` ja välitetään se aina palvelinpuolen konfiguraatiosta sekä `POST /api/rag/ask` -reitillä ([RagEndpoints.cs](../backend/Endpoints/RagEndpoints.cs)) että agentin [SearchDocsTool.cs](../backend/Agent/Tools/SearchDocsTool.cs)-työkalussa — ei koskaan asiakkaan HTTP-pyynnöstä eikä kielimallin työkaluargumentista.
+- **Perustelu:** Ilman oletussuodatusta `requiredReader` jäi `null`:ksi ja `SqliteVectorStore.Search` ohitti `WHERE Readers = $reader` -ehdon (`T3`).
+- **Käyttöraja ja puuttuvat edellytykset monikäyttäjätilaan:** Sovelluksessa ei ole käyttäjätilejä eikä kirjautumista (`ADR-006`, `ADR-011`), joten kirjautumista ei lisätä vain harjoituksen vuoksi; `SavedMeals` ja `Recipes` ovat yhteisiä. Jos sovellus myöhemmin avataan erillisille käyttäjille, tarvitaan palvelimen varmentama tunnistautuminen, `OwnerId`-omistajuustarkistus `SavedMeals`-reiteille/työkaluille sekä istunnosta johdettu `requiredReader`.

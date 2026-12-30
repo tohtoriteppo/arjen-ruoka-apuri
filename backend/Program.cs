@@ -52,6 +52,13 @@ builder.Services.AddScoped<IRagAnswerGenerator>(_ =>
     return new GeminiRagAnswerGenerator(() => DotEnvLoader.ResolveValue("GEMINI_API_KEY"), generationModel);
 });
 builder.Services.AddScoped<IRagAnswerService, RagAnswerService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new PendingActionOptions());
+builder.Services.AddSingleton<IExternalActionAdapter, InMemoryMockExternalActionAdapter>();
+builder.Services.AddSingleton<IPendingActionTestHook, NoOpPendingActionTestHook>();
+builder.Services.AddScoped<IPendingActionService, PendingActionService>();
+builder.Services.AddSingleton(new OperatorQuotaOptions());
+builder.Services.AddSingleton<IOperatorDailyQuota, InMemoryOperatorDailyQuota>();
 builder.Services.AddSingleton(new AgentLoopOptions());
 builder.Services.AddSingleton<IAgentSkillLoader>(sp =>
 {
@@ -97,6 +104,7 @@ app.MapRecipeEndpoints();
 app.MapSavedMealEndpoints();
 app.MapAgentEndpoints();
 app.MapRagEndpoints();
+app.MapPendingActionEndpoints();
 
 app.Run();
 

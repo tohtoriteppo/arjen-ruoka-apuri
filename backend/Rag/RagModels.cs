@@ -60,4 +60,5 @@ public sealed record RagOptions(
     int TopK = 4,
     double MinScore = 0.65,
     string EmbeddingModel = "gemini-embedding-2-preview",
-    int Dimensions = 768);
+    int Dimensions = 768,
+    string DefaultReader = "Paikalliset käyttäjät (2 hengen kotitalous)");
